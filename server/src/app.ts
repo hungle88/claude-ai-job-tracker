@@ -16,7 +16,8 @@ export function createApp(): express.Express {
   app.use(helmet());
   app.use(express.json({ limit: "200kb" }));
 
-  app.use("/api/v1/health", healthRouter);
+  // Unversioned: infrastructure checks must not change with the API version.
+  app.use("/api/health", healthRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

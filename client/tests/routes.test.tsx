@@ -27,6 +27,7 @@ describe("routes", () => {
     renderAt("/");
     expect(screen.getByRole("heading", { name: "CareerTrack AI" })).toBeInTheDocument();
     expect(await screen.findByText("Server online")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith("/api/health/ready", expect.anything());
   });
 
   it("shows the server as unavailable when the readiness check fails", async () => {

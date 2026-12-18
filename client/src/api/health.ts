@@ -6,5 +6,5 @@ export interface HealthStatus {
 }
 
 export function getReadiness(signal?: AbortSignal): Promise<HealthStatus> {
-  return apiRequest<HealthStatus>("/health/ready", { signal });
+  return apiRequest<HealthStatus>("/health/ready", { base: "/api", signal });
 }

@@ -1,11 +1,11 @@
-node_modules/
-dist/
-coverage/
+# Each app has its own .gitignore (client/.gitignore, server/.gitignore).
+# Root: OS, editor, and a safety net for env files anywhere in the repo.
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
 .env
 .env.*
 !.env.example
-*.log
-.DS_Store
-server/src/generated/
-client/playwright-report/
-client/test-results/

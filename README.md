@@ -25,12 +25,14 @@ npm run db:migrate          # applies migrations to your local database
 npm run dev                 # http://localhost:4000
 ```
 
-Health checks: `GET /api/v1/health` (process up) and `GET /api/v1/health/ready` (database reachable).
+Health checks (unversioned): `GET /api/health` (process up) and `GET /api/health/ready`
+(database reachable). Business endpoints live under `/api/v1`.
 
 ## Client
 
 ```bash
 cd client
+cp .env.example .env        # optional: API_PROXY_TARGET defaults to http://localhost:4000
 npm install
 npm run dev                 # http://localhost:5173, proxies /api to the server
 ```

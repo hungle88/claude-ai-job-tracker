@@ -36,7 +36,9 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
 - **Client:** one folder per feature in `client/src/features/<feature>/` (components, hooks,
   schemas, types). API calls go through `src/api/http.ts` (`apiRequest`, `ApiError`). Server state
   lives in TanStack Query, list filters in URL search params, everything else in local React state.
-- **API:** base path `/api/v1`. In dev, Vite proxies `/api` to Express on port 4000 (same origin).
+- **API:** business endpoints under `/api/v1`; infrastructure endpoints unversioned under `/api`
+  (`GET /api/health` liveness, `GET /api/health/ready` database check). In dev, Vite proxies
+  `/api` to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin).
   Every error is `{ error: { code, message, details? } }`, produced by `AppError` and the central
   `errorHandler`. Lists return `{ data, meta: { page, pageSize, total, totalPages } }`, with
   `pageSize` capped at 100 and `sortBy` limited to an allowlist.
@@ -88,7 +90,7 @@ Local Postgres: `docker compose up -d` at the repo root, or your own install via
   route boundary, and env vars by `src/config/env.ts` at boot. AI output is validated against a Zod
   schema before it is stored or returned. Client forms use React Hook Form with a Zod resolver. Cap
   string lengths and payload sizes.
-- **Enforce authentication and resource ownership.** Every route except auth and health requires a
+- **Enforce authentication and resource ownership.** Every route except auth and `/api/health` requires a
   valid session. Every query on user data is scoped by `userId` in the service layer, never trusting
   an ID from the client alone. A resource owned by another user returns **404**, not 403.
 - **Accessibility.** Use semantic HTML (real `button`, `a`, headings in order, landmarks). Every

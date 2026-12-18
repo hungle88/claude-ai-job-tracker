@@ -71,6 +71,13 @@ describe("apiRequest", () => {
     await expect(apiRequest("/x")).rejects.toBe(abort);
   });
 
+  it("uses the unversioned /api base when asked", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { status: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiRequest("/health", { base: "/api" });
+    expect(fetchMock).toHaveBeenCalledWith("/api/health", expect.anything());
+  });
+
   it("returns undefined for 204 No Content", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     await expect(apiRequest("/x", { method: "DELETE" })).resolves.toBeUndefined();
