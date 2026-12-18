@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/api/http";
-import { SESSION_QUERY_KEY } from "../src/features/auth/session";
+import { SESSION_QUERY_KEY } from "../src/features/auth/cache";
 import { createQueryClient } from "../src/lib/queryClient";
 import { testUser } from "./support/fakeApi";
 
@@ -52,6 +52,20 @@ describe("401 handling", () => {
       .query({ queryKey: ["jobs"], queryFn: () => Promise.reject(unauthorized) })
       .catch(() => undefined);
     expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
+  });
+
+  it("drops the user's cached data on a 401, keeping only the auth state", async () => {
+    const queryClient = client();
+    queryClient.setQueryData(SESSION_QUERY_KEY, testUser);
+    queryClient.setQueryData(["jobs", "list"], { data: ["private"] });
+    queryClient.setQueryData(["jobs", "detail", "1"], { job: "private" });
+    await queryClient
+      .query({ queryKey: ["dashboard"], queryFn: () => Promise.reject(unauthorized) })
+      .catch(() => undefined);
+    expect(queryClient.getQueryData(["jobs", "list"])).toBeUndefined();
+    expect(queryClient.getQueryData(["jobs", "detail", "1"])).toBeUndefined();
+    expect(queryClient.getQueryData(["dashboard"])).toBeUndefined();
+    expect(queryClient.getQueryCache().find({ queryKey: SESSION_QUERY_KEY })).toBeDefined();
   });
 
   it("marks the user signed out when a mutation gets a 401", async () => {

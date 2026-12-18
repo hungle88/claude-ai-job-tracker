@@ -1,21 +1,19 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import { ApiError, isTransientError } from "../api/http";
-import { SESSION_QUERY_KEY } from "../features/auth/session";
+import { clearPrivateData, isAuthKey, SESSION_QUERY_KEY } from "../features/auth/cache";
 
 const MAX_QUERY_RETRIES = 2;
 
-/** Auth requests handle their own 401s (wrong password, signed out); everything else means expired. */
-function isAuthKey(key: QueryKey | undefined): boolean {
-  return key?.[0] === "auth";
-}
-
 export function createQueryClient(): QueryClient {
-  // A 401 outside the auth endpoints means the session expired or was revoked: mark the user
-  // signed out, and RequireAuth sends them to the login page, which brings them back here.
+  // A 401 outside the auth endpoints (which handle their own: a wrong password, signed out)
+  // means the session expired or was revoked. Mark the user signed out and drop their data;
+  // RequireAuth sends them to the login page, which brings them back here. Other tabs are not
+  // told: they share the cookie and find out on their next request.
   const onError = (error: unknown, key: QueryKey | undefined) => {
     if (error instanceof ApiError && error.status === 401 && !isAuthKey(key)) {
       queryClient.setQueryData(SESSION_QUERY_KEY, null);
+      clearPrivateData(queryClient);
     }
   };
 

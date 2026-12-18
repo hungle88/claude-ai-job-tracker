@@ -1,11 +1,19 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
+import { hardNavigate } from "../../lib/navigation";
 import { fetchSession, login, logout, register } from "./api";
 import type { User } from "./api";
-import { hardNavigate } from "../../lib/navigation";
+import { announceAuthChange } from "./authChannel";
+import { clearPrivateData, SESSION_QUERY_KEY } from "./cache";
 
-export const SESSION_QUERY_KEY = ["auth", "session"] as const;
+export { SESSION_QUERY_KEY } from "./cache";
 export const AUTH_MUTATION_KEY = ["auth"] as const;
+
+/**
+ * Auth mutations carry the password in their variables. Remove them from the cache as soon as
+ * nothing observes them (the default keeps them in memory for five minutes).
+ */
+const FORGET_IMMEDIATELY = 0;
 
 export const sessionQuery = queryOptions({
   queryKey: SESSION_QUERY_KEY,
@@ -18,10 +26,11 @@ export function useSession() {
   return useQuery(sessionQuery);
 }
 
-/** Drops every cached query except the session, so one user never sees another user's data. */
+/** A new user is signed in: drop the previous user's data first, then tell other tabs. */
 function signIn(queryClient: QueryClient, user: User): void {
-  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
+  clearPrivateData(queryClient);
   queryClient.setQueryData(SESSION_QUERY_KEY, user);
+  announceAuthChange(queryClient);
 }
 
 export function useLogin() {
@@ -29,6 +38,7 @@ export function useLogin() {
   return useMutation({
     mutationKey: [...AUTH_MUTATION_KEY, "login"],
     mutationFn: login,
+    gcTime: FORGET_IMMEDIATELY,
     onSuccess: (user) => {
       signIn(queryClient, user);
     },
@@ -40,6 +50,7 @@ export function useRegister() {
   return useMutation({
     mutationKey: [...AUTH_MUTATION_KEY, "register"],
     mutationFn: register,
+    gcTime: FORGET_IMMEDIATELY,
     onSuccess: (user) => {
       signIn(queryClient, user);
     },
@@ -47,14 +58,17 @@ export function useRegister() {
 }
 
 /**
- * Logs out, then reloads the login page. The full page load discards every bit of in-memory
- * state (query cache, form state) from the signed-out user.
+ * Logs out, tells other tabs, then reloads the login page. The full page load discards every
+ * bit of in-memory state (query cache, form state) from the signed-out user.
  */
 export function useLogout() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationKey: [...AUTH_MUTATION_KEY, "logout"],
     mutationFn: logout,
+    gcTime: FORGET_IMMEDIATELY,
     onSuccess: () => {
+      announceAuthChange(queryClient);
       hardNavigate("/login");
     },
   });

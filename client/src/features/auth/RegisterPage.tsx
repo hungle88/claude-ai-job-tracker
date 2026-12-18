@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
@@ -7,8 +7,10 @@ import { applyServerFieldErrors } from "../../components/form/serverErrors";
 import { Button } from "../../components/ui/Button";
 import { cx, FOCUS_RING } from "../../components/ui/cx";
 import { Input } from "../../components/ui/Input";
+import { PasswordInput } from "../../components/ui/PasswordInput";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { registerSchema } from "./schemas";
+import type { RegisterValues } from "./schemas";
 import { useRegister } from "./session";
 
 export function RegisterPage() {
@@ -16,6 +18,8 @@ export function RegisterPage() {
   const [searchParams] = useSearchParams();
   const registerUser = useRegister();
   const [formError, setFormError] = useState<unknown>(null);
+  // Set synchronously, so a second Enter or click before React re-renders is still ignored.
+  const submitting = useRef(false);
   const {
     register,
     handleSubmit,
@@ -26,7 +30,9 @@ export function RegisterPage() {
     defaultValues: { name: "", email: "", password: "" },
   });
 
-  const onSubmit = handleSubmit((values) => {
+  const submit = (values: RegisterValues) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setFormError(null);
     // Registration signs the user in; GuestOnly then redirects.
     registerUser.mutate(values, {
@@ -35,8 +41,12 @@ export function RegisterPage() {
           setFormError(error);
         }
       },
+      onSettled: () => {
+        submitting.current = false;
+        registerUser.reset(); // drops the finished request, and the password in it, from the cache
+      },
     });
-  });
+  };
 
   return (
     <section className="space-y-6">
@@ -45,7 +55,7 @@ export function RegisterPage() {
         <p className="mt-1 text-sm text-slate-700">Track every application in one place.</p>
       </div>
       {formError !== null && <ErrorAlert title="Could not create your account" error={formError} />}
-      <form noValidate onSubmit={(event) => void onSubmit(event)} className="space-y-4">
+      <form noValidate onSubmit={(event) => void handleSubmit(submit)(event)} className="space-y-4">
         <Input
           label="Name"
           autoComplete="name"
@@ -59,9 +69,8 @@ export function RegisterPage() {
           error={errors.email?.message}
           {...register("email")}
         />
-        <Input
+        <PasswordInput
           label="Password"
-          type="password"
           autoComplete="new-password"
           hint="12 to 128 characters."
           error={errors.password?.message}

@@ -53,8 +53,14 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   - Session: `useSession()` (query key `["auth","session"]`; `null` = signed out). Signed-in
     routes sit under `RequireAuth` → `AppLayout`; `/login` and `/register` under `GuestOnly`,
     which follows `redirectTo` only through `safeRedirectPath`. A 401 from any non-auth query or
-    mutation signs the user out (`lib/queryClient.ts`). Login clears other cached data; logout
-    does a full page load. Queries retry only network/5xx errors; mutations never retry.
+    mutation signs the user out and clears their cached data (`lib/queryClient.ts`).
+    `clearPrivateData` (`features/auth/cache.ts`) runs whenever the user may change: login and
+    registration clear first; logout does a full page load. Other tabs hear of a login or logout
+    through `BroadcastChannel` (`authChannel.ts`), reset their data and re-check the session. Auth
+    mutations use `gcTime: 0` and are `reset()` when settled, so no password stays in the cache;
+    forms also guard against double submits with a ref, and a wrong password is cleared and
+    refocused. Password fields use `PasswordInput` (Show/Hide, announced). Queries retry only
+    network/5xx errors; mutations never retry.
   - Each page sets its title with `usePageTitle`. Page errors render inside `AppLayout`
     (`RouteErrorPage`), keeping the navigation. Pages for unbuilt phases use
     `UnavailableFeature`, a heading and one honest line, no fake data or dead controls.

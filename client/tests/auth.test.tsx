@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { hardNavigate } from "../src/lib/navigation";
 import { apiError, json, mockApi, signedIn, signedOut, testUser } from "./support/fakeApi";
@@ -142,6 +142,142 @@ describe("login", () => {
   });
 });
 
+describe("login safeguards", () => {
+  function pendingLogin() {
+    let answer: (response: Response) => void = () => undefined;
+    const api = mockApi({
+      ...signedOut,
+      "POST /api/auth/login": () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const posts = () => api.calls.filter((c) => c.method === "POST");
+    return {
+      posts,
+      answer: (response: Response) => {
+        answer(response);
+      },
+    };
+  }
+
+  it("sends one request for repeated Enter presses", async () => {
+    const { posts, answer } = pendingLogin();
+    const { user } = renderApp("/login");
+    await user.type(await screen.findByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), `${PASSWORD}{Enter}{Enter}{Enter}`);
+    expect(posts()).toHaveLength(1);
+    answer(json(200, { user: testUser }));
+    await screen.findByRole("heading", { name: "Dashboard" });
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("sends one request for a double click", async () => {
+    const { posts, answer } = pendingLogin();
+    const { user } = renderApp("/login");
+    await user.type(await screen.findByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    await user.dblClick(screen.getByRole("button", { name: "Log in" }));
+    expect(posts()).toHaveLength(1);
+    answer(json(200, { user: testUser }));
+    await screen.findByRole("heading", { name: "Dashboard" });
+  });
+
+  it("ignores a second submit event even when it bypasses the button", async () => {
+    const { posts, answer } = pendingLogin();
+    const { user } = renderApp("/login");
+    await user.type(await screen.findByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    const form = screen.getByRole("button", { name: "Log in" }).closest("form");
+    if (!form) throw new Error("login form not found");
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(posts()).toHaveLength(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(posts()).toHaveLength(1);
+    answer(json(200, { user: testUser }));
+    await screen.findByRole("heading", { name: "Dashboard" });
+  });
+
+  it("allows a new attempt once the previous one failed", async () => {
+    let attempt = 0;
+    const { calls } = mockApi({
+      ...signedOut,
+      "POST /api/auth/login": () =>
+        ++attempt === 1
+          ? apiError(401, "UNAUTHORIZED", "Invalid email or password")
+          : json(200, { user: testUser }),
+    });
+    const { user } = renderApp("/login");
+    await user.type(await screen.findByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), "wrong password");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    await screen.findByRole("alert");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(2);
+  });
+
+  it("after wrong credentials: keeps the email, clears and focuses the password", async () => {
+    mockApi({
+      ...signedOut,
+      "POST /api/auth/login": () => apiError(401, "UNAUTHORIZED", "Invalid email or password"),
+    });
+    const { user } = renderApp("/login");
+    await user.type(await screen.findByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), "wrong password");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    await screen.findByRole("alert");
+    expect(screen.getByLabelText("Email")).toHaveValue("ada@example.com");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
+    expect(screen.getByLabelText("Password")).toHaveFocus();
+  });
+
+  it("keeps the password after a network failure, so the user can just retry", async () => {
+    mockApi(signedOut);
+    const { user } = renderApp("/login");
+    await user.type(await screen.findByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    await screen.findByRole("alert");
+    expect(screen.getByLabelText("Password")).toHaveValue(PASSWORD);
+  });
+
+  it.each([
+    ["success", () => json(200, { user: testUser })],
+    ["failure", () => apiError(401, "UNAUTHORIZED", "Invalid email or password")],
+  ])("leaves no password in the query cache after %s", async (_label, response) => {
+    mockApi({ ...signedOut, "POST /api/auth/login": response });
+    const { user, queryClient } = renderApp("/login");
+    await user.type(await screen.findByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    await waitFor(() => {
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+    });
+    expect(
+      JSON.stringify(
+        queryClient
+          .getQueryCache()
+          .getAll()
+          .map((q) => q.state.data),
+      ),
+    ).not.toContain(PASSWORD);
+  });
+
+  it("offers a show-password control", async () => {
+    mockApi(signedOut);
+    const { user } = renderApp("/login");
+    await user.type(await screen.findByLabelText("Password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
+  });
+});
+
 describe("registration", () => {
   async function fillIn(user: ReturnType<typeof renderApp>["user"], password = PASSWORD) {
     await user.type(await screen.findByLabelText("Name"), " Ada Lovelace ");
@@ -174,6 +310,31 @@ describe("registration", () => {
       "12 to 128 characters. Password must be at least 12 characters",
     );
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  it("offers a show-password control and sends one request for repeated Enter", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const { calls } = mockApi({
+      ...signedOut,
+      "POST /api/auth/register": () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const { user, queryClient } = renderApp("/register");
+    await user.type(await screen.findByLabelText("Name"), "Ada Lovelace");
+    await user.type(screen.getByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
+    await user.type(screen.getByLabelText("Password"), "{Enter}{Enter}");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    answer(json(201, { user: testUser }));
+    await screen.findByRole("heading", { name: "Dashboard" });
+    await waitFor(() => {
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+    });
   });
 
   it("shows a taken email on the email field", async () => {
