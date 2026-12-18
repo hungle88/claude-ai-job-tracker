@@ -9,6 +9,7 @@ export default defineConfig({
     env: {
       NODE_ENV: "test",
       DATABASE_URL: "postgresql://test:test@localhost:5432/careertrack_test",
+      CORS_ORIGINS: "https://app.example.com",
     },
   },
 });

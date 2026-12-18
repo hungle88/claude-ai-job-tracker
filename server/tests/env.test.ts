@@ -30,6 +30,13 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ DATABASE_URL: "mysql://x" })).toThrow(/postgres/);
   });
 
+  it("defaults DATABASE_POOL_MAX to 10 and bounds it", () => {
+    expect(parseEnv(base).DATABASE_POOL_MAX).toBe(10);
+    expect(parseEnv({ ...base, DATABASE_POOL_MAX: "25" }).DATABASE_POOL_MAX).toBe(25);
+    expect(() => parseEnv({ ...base, DATABASE_POOL_MAX: "0" })).toThrow(/DATABASE_POOL_MAX/);
+    expect(() => parseEnv({ ...base, DATABASE_POOL_MAX: "500" })).toThrow(/DATABASE_POOL_MAX/);
+  });
+
   it("rejects an invalid origin and an out-of-range port", () => {
     expect(() => parseEnv({ ...base, CORS_ORIGINS: "not-a-url" })).toThrow(/CORS_ORIGINS/);
     expect(() => parseEnv({ ...base, PORT: "70000" })).toThrow(/PORT/);

@@ -7,6 +7,7 @@ const envSchema = z.object({
     .string()
     .min(1, "DATABASE_URL is required")
     .refine((v) => /^postgres(ql)?:\/\//.test(v), "DATABASE_URL must be a postgres:// URL"),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   CORS_ORIGINS: z
     .string()
     .default("")

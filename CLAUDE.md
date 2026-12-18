@@ -30,9 +30,17 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   and tests. Nothing is shared; each keeps its own Zod schemas, and Supertest contract tests guard
   against drift.
 - **Server:** `routes → controllers → services → Prisma`. One folder per feature in
-  `server/src/modules/<feature>/` (routes, controller, service, schemas). Cross-cutting code in
-  `src/middleware/`, `src/lib/`, `src/config/env.ts`. `createApp()` in `src/app.ts` is exported for
-  Supertest; `src/server.ts` only listens and shuts down.
+  `server/src/modules/<feature>/`: `<feature>.routes.ts` (wiring only), `<feature>.controller.ts`
+  (HTTP only: parse input with `schema.parse(req.body | req.query | req.params)`, call the service,
+  send the response), `<feature>.service.ts` (business logic and Prisma; no `req`/`res`), and
+  `<feature>.schemas.ts` (Zod) only when the feature takes input. No generic validation middleware
+  or base classes: a thrown `ZodError` becomes a 400 in the central handler. Cross-cutting code
+  lives in `src/middleware/`, `src/lib/`, `src/config/env.ts`. `createApp()` in `src/app.ts` builds
+  the app for Supertest; `src/server.ts` only listens, checks the database once, and shuts down.
+- **Middleware order** (`src/app.ts`): request id → helmet → CORS (only `CORS_ORIGINS`; empty means
+  same-origin only) → `Cache-Control: no-store` on `/api` → CSRF protection (state-changing
+  requests: a foreign `Origin` gets 403, a non-JSON body gets 415) → JSON parser (strict, 200 kB) →
+  routes → 404 → `errorHandler`.
 - **Client:** one folder per feature in `client/src/features/<feature>/` (components, hooks,
   schemas, types). API calls go through `src/api/http.ts` (`apiRequest`, `ApiError`). Server state
   lives in TanStack Query, list filters in URL search params, everything else in local React state.
@@ -40,11 +48,12 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   (`GET /api/health` liveness, `GET /api/health/ready` database check). In dev, Vite proxies
   `/api` to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin).
   Every error is `{ error: { code, message, details? } }`, produced by `AppError` and the central
-  `errorHandler`. Lists return `{ data, meta: { page, pageSize, total, totalPages } }`, with
+  `errorHandler`, which also maps Prisma errors (P2002/P2003 → 409, P2025 → 404, unreachable
+  database → 503) and never returns database or internal messages to clients. Lists return `{ data, meta: { page, pageSize, total, totalPages } }`, with
   `pageSize` capped at 100 and `sortBy` limited to an allowlist.
 - **Auth:** server-side sessions. A random token goes in an httpOnly, Secure, SameSite=Lax cookie,
-  and only its SHA-256 hash is stored in `Session`. Passwords are hashed with argon2id. Requests that
-  change data need a JSON body and pass an Origin check.
+  and only its SHA-256 hash is stored in `Session`. Passwords are hashed with argon2id. CSRF is
+  covered by SameSite=Lax plus the Origin and JSON-only checks above.
 - **Data model:** `server/prisma/schema.prisma` is the source of truth. Three models: User,
   Session (the persistent session store), JobApplication (recruiter name/email and notes are
   columns; `ApplicationStatus`: WISHLIST, APPLIED, SCREENING, INTERVIEWING, OFFER, ACCEPTED,
@@ -153,3 +162,6 @@ approval.
 - The Prisma client is generated into `server/src/generated/` (gitignored, ESM, `.js` import
   extensions) and imported from `../generated/prisma/client.js`.
 - Express 5 forwards rejected async handlers to the error handler, so no async wrapper is needed.
+- With the pg driver adapter, `prisma.$connect()` succeeds even when the database is down (it
+  connects lazily), and an unreachable database surfaces as `PrismaClientKnownRequestError` with a
+  socket code such as `ECONNREFUSED`, not `P1001`. Use `checkDatabase()` to test reachability.
