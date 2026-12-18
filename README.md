@@ -42,6 +42,7 @@ Health checks (unversioned): `GET /api/health` (process up) and `GET /api/health
 (database reachable). Auth: `POST /api/auth/register`, `POST /api/auth/login`,
 `POST /api/auth/logout`, `GET /api/auth/me` (session cookie). Jobs (signed in):
 `GET /api/jobs`, `GET /api/jobs/:id`, `POST /api/jobs`, `PATCH /api/jobs/:id`, `DELETE /api/jobs/:id`.
+List example: `GET /api/jobs?q=acme&status=APPLIED,INTERVIEW&workArrangement=REMOTE&sortBy=appliedDate&sortOrder=desc&page=1&pageSize=20`.
 
 ## Client
 

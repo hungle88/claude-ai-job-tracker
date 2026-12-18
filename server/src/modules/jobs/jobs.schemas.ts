@@ -80,10 +80,59 @@ export const updateJobSchema = createJobSchema
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update");
 
-export const listJobsQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-});
+export const MAX_PAGE = 10_000;
+export const MAX_PAGE_SIZE = 100;
+export const JOB_SORT_FIELDS = ["updatedAt", "appliedDate", "company"] as const;
+
+/**
+ * A scalar query parameter. Express's query parser turns a repeated key into an array, which is
+ * rejected rather than silently picking one value.
+ */
+function single<T extends z.ZodType>(schema: T) {
+  return z.preprocess((value, ctx) => {
+    if (Array.isArray(value)) {
+      ctx.addIssue({ code: "custom", message: "Provide this parameter only once" });
+      return z.NEVER;
+    }
+    return value;
+  }, schema);
+}
+
+/** A multi-value filter: `?status=A,B` and `?status=A&status=B` both work; duplicates collapse. */
+function multi<T extends z.ZodType<string>>(item: T) {
+  return z.preprocess((value) => {
+    if (value === undefined) return undefined;
+    const raw: unknown[] = Array.isArray(value) ? (value as unknown[]) : [value];
+    const parts = raw
+      .flatMap((v): unknown[] => (typeof v === "string" ? v.split(",") : [v]))
+      .map((v) => (typeof v === "string" ? v.trim() : v))
+      .filter((v) => v !== "");
+    return parts.length === 0 ? undefined : [...new Set(parts)];
+  }, z.array(item).optional());
+}
+
+export const listJobsQuerySchema = z
+  .strictObject({
+    q: single(
+      z
+        .string()
+        .trim()
+        .max(100, "Search must be at most 100 characters")
+        .transform((v) => (v === "" ? undefined : v))
+        .optional(),
+    ),
+    status: multi(z.enum(ApplicationStatus)),
+    workArrangement: multi(z.enum(WorkArrangement)),
+    sortBy: single(z.enum(JOB_SORT_FIELDS).default("updatedAt")),
+    sortOrder: single(z.enum(["asc", "desc"]).optional()),
+    page: single(z.coerce.number().int().min(1).max(MAX_PAGE).default(1)),
+    pageSize: single(z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(20)),
+  })
+  .transform((query) => ({
+    ...query,
+    // Names read naturally A→Z; dates read newest first.
+    sortOrder: query.sortOrder ?? (query.sortBy === "company" ? "asc" : "desc"),
+  }));
 
 // Prisma's cuid(): "c" followed by 24 lowercase letters or digits.
 export const jobIdSchema = z.string().regex(/^c[a-z0-9]{24}$/);

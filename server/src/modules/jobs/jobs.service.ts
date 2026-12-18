@@ -61,14 +61,53 @@ export interface JobPage {
   meta: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
+/**
+ * Prisma passes `contains` to ILIKE without escaping, so `%` and `_` in a search would act as
+ * wildcards. Escape them, and the escape character itself, to search for the literal text.
+ */
+export function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/** Every condition starts with userId, so a query can never reach another user's rows. */
+export function buildListWhere(
+  userId: string,
+  query: ListJobsQuery,
+): Prisma.JobApplicationWhereInput {
+  const term = query.q === undefined ? undefined : escapeLike(query.q);
+  return {
+    userId,
+    ...(term && {
+      OR: [
+        { company: { contains: term, mode: "insensitive" } },
+        { jobTitle: { contains: term, mode: "insensitive" } },
+      ],
+    }),
+    ...(query.status && { status: { in: query.status } }),
+    ...(query.workArrangement && { workArrangement: { in: query.workArrangement } }),
+  };
+}
+
+/** Sort field first, then id in the same direction, so pages never overlap or skip rows. */
+export function buildListOrderBy(
+  query: ListJobsQuery,
+): Prisma.JobApplicationOrderByWithRelationInput[] {
+  const order = query.sortOrder;
+  const primary: Prisma.JobApplicationOrderByWithRelationInput =
+    query.sortBy === "appliedDate"
+      ? { appliedDate: { sort: order, nulls: "last" } } // jobs without a date go last either way
+      : { [query.sortBy]: order };
+  return [primary, { id: order }];
+}
+
 export async function listJobs(userId: string, query: ListJobsQuery): Promise<JobPage> {
-  const where = { userId };
+  const where = buildListWhere(userId, query);
   const [total, rows] = await prisma.$transaction([
     prisma.jobApplication.count({ where }),
     prisma.jobApplication.findMany({
       where,
       select: jobSelect,
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      orderBy: buildListOrderBy(query),
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
     }),

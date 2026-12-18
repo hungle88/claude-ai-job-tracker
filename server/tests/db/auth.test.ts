@@ -62,7 +62,9 @@ describe("POST /api/auth/register", () => {
     expect(header).toMatch(/HttpOnly/);
     expect(header).toMatch(/SameSite=Lax/);
     expect(header).toMatch(/Path=\//);
-    expect(header).toMatch(/Max-Age=604800/);
+    // Max-Age is the time left until expiry, measured just after the session row was written,
+    // and Express rounds it down to whole seconds: 7 days is 604800, so 604799 or 604800.
+    expect(header).toMatch(/Max-Age=60479\d|Max-Age=604800/);
     expect(header).not.toMatch(/Secure/); // development/test only; production is Secure + __Host-
     expect(body).not.toContain(token);
 

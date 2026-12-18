@@ -67,10 +67,15 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   - Protect routes with `requireAuth`; read the user with `authUser(res)`. Return users only through
     `publicUserSelect`; never select `passwordHash` or `tokenHash` into a response.
   - CSRF: SameSite=Lax plus the Origin and JSON-only checks above. No CSRF tokens.
-- **Jobs** (`server/src/modules/jobs/`, all behind `requireAuth`): `GET /api/jobs?page&pageSize`
-  → `{ data, meta }` (newest update first; pageSize 1–100, default 20), `GET /api/jobs/:id` →
-  `{ job }`, `POST /api/jobs` → 201 `{ job }` + `Location`, `PATCH /api/jobs/:id` → `{ job }`,
-  `DELETE /api/jobs/:id` → 204.
+- **Jobs** (`server/src/modules/jobs/`, all behind `requireAuth`): `GET /api/jobs` →
+  `{ data, meta }`, `GET /api/jobs/:id` → `{ job }`, `POST /api/jobs` → 201 `{ job }` +
+  `Location`, `PATCH /api/jobs/:id` → `{ job }`, `DELETE /api/jobs/:id` → 204.
+  - List parameters (strict: unknown or repeated single-value params → 400): `q` (≤100 chars,
+    case-insensitive contains on company OR jobTitle; `%`, `_`, `\` escaped by `escapeLike`
+    because Prisma does not escape them), `status` and `workArrangement` (comma-separated or
+    repeated), `sortBy` (`updatedAt` default, `appliedDate`, `company`), `sortOrder` (default
+    `asc` for company, `desc` otherwise), `page` (1–10,000), `pageSize` (1–100, default 20).
+    Order is always sort field then `id` in the same direction; undated jobs sort last.
   - Ownership: every query and write filters on `{ id, userId }`. Another user's job, a missing
     job and a malformed id all return the same 404. `userId` is never accepted or returned.
   - Input: strict Zod objects (unknown keys → 400). `null` or `""` clears an optional field.

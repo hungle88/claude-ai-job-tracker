@@ -35,7 +35,7 @@ describe("User", () => {
 });
 
 describe("JobApplication", () => {
-  it("defaults status to WISHLIST and stores appliedDate as a date", async () => {
+  it("defaults status to SAVED and stores appliedDate as a date", async () => {
     const user = await createUser();
     const app = await prisma.jobApplication.create({
       data: {
@@ -45,7 +45,7 @@ describe("JobApplication", () => {
         appliedDate: new Date("2026-03-15T23:30:00Z"),
       },
     });
-    expect(app.status).toBe("WISHLIST");
+    expect(app.status).toBe("SAVED");
     expect(app.appliedDate?.toISOString()).toBe("2026-03-15T00:00:00.000Z");
   });
 

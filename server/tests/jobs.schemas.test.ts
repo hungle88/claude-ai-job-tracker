@@ -114,18 +114,76 @@ describe("salaryErrors", () => {
   });
 });
 
-describe("listJobsQuerySchema and jobIdSchema", () => {
-  it("defaults and coerces pagination, capping pageSize at 100", () => {
-    expect(listJobsQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
-    expect(listJobsQuerySchema.parse({ page: "3", pageSize: "50" })).toEqual({
-      page: 3,
-      pageSize: 50,
+describe("listJobsQuerySchema", () => {
+  const parse = (query: Record<string, unknown>) => listJobsQuerySchema.safeParse(query);
+
+  it("applies defaults: newest update first, page 1 of 20", () => {
+    expect(listJobsQuerySchema.parse({})).toEqual({
+      sortBy: "updatedAt",
+      sortOrder: "desc",
+      page: 1,
+      pageSize: 20,
     });
-    expect(listJobsQuerySchema.safeParse({ pageSize: "101" }).success).toBe(false);
-    expect(listJobsQuerySchema.safeParse({ page: "0" }).success).toBe(false);
-    expect(listJobsQuerySchema.safeParse({ page: "abc" }).success).toBe(false);
   });
 
+  it("defaults company sorting to A→Z and date sorting to newest first", () => {
+    expect(listJobsQuerySchema.parse({ sortBy: "company" }).sortOrder).toBe("asc");
+    expect(listJobsQuerySchema.parse({ sortBy: "appliedDate" }).sortOrder).toBe("desc");
+    expect(listJobsQuerySchema.parse({ sortBy: "company", sortOrder: "desc" }).sortOrder).toBe(
+      "desc",
+    );
+  });
+
+  it("coerces numbers, trims search and drops an empty search", () => {
+    expect(listJobsQuerySchema.parse({ page: "3", pageSize: "50", q: "  acme " })).toMatchObject({
+      page: 3,
+      pageSize: 50,
+      q: "acme",
+    });
+    expect(listJobsQuerySchema.parse({ q: "   " }).q).toBeUndefined();
+  });
+
+  it("accepts comma-separated and repeated filters, removing duplicates and blanks", () => {
+    expect(listJobsQuerySchema.parse({ status: "APPLIED, SCREENING,APPLIED" }).status).toEqual([
+      "APPLIED",
+      "SCREENING",
+    ]);
+    expect(
+      listJobsQuerySchema.parse({ status: ["APPLIED", "OFFER"], workArrangement: "REMOTE," }),
+    ).toMatchObject({ status: ["APPLIED", "OFFER"], workArrangement: ["REMOTE"] });
+    expect(listJobsQuerySchema.parse({ status: "" }).status).toBeUndefined();
+  });
+
+  it("accepts the maximum page and page size", () => {
+    expect(parse({ page: "10000", pageSize: "100" }).success).toBe(true);
+  });
+
+  it.each([
+    ["an unsupported sort field", { sortBy: "salaryMin" }, "sortBy"],
+    ["a sort field in the wrong case", { sortBy: "Company" }, "sortBy"],
+    ["an invalid sort order", { sortOrder: "up" }, "sortOrder"],
+    ["an unknown status", { status: "APPLIED,ACCEPTED" }, "status"],
+    ["a lowercase status", { status: "applied" }, "status"],
+    ["an unknown work arrangement", { workArrangement: "OFFICE" }, "workArrangement"],
+    ["page size over 100", { pageSize: "101" }, "pageSize"],
+    ["page size 0", { pageSize: "0" }, "pageSize"],
+    ["page 0", { page: "0" }, "page"],
+    ["page over 10,000", { page: "10001" }, "page"],
+    ["a fractional page", { page: "1.5" }, "page"],
+    ["a non-numeric page", { page: "abc" }, "page"],
+    ["a search over 100 characters", { q: "x".repeat(101) }, "q"],
+    ["a repeated page", { page: ["1", "2"] }, "page"],
+    ["a repeated sort field", { sortBy: ["company", "appliedDate"] }, "sortBy"],
+    ["a repeated search", { q: ["a", "b"] }, "q"],
+    ["an unknown parameter", { sort: "company" }, null],
+  ])("rejects %s", (_label, query, field) => {
+    const result = parse(query);
+    expect(result.success).toBe(false);
+    if (field) expect(result.error?.issues.map((i) => i.path[0])).toContain(field);
+  });
+});
+
+describe("jobIdSchema", () => {
   it("accepts a cuid and rejects anything else", () => {
     expect(jobIdSchema.safeParse("cmabc1234567890abcdefghij").success).toBe(true);
     for (const bad of ["1", "../etc", "CMABC1234567890ABCDEFGHIJ", "c" + "a".repeat(25)]) {

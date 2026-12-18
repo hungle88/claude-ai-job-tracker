@@ -68,6 +68,7 @@ model JobApplication {
   @@index([userId, status])
   @@index([userId, updatedAt])
   @@index([userId, appliedDate])
+  @@index([userId, company])
 }
 
 /// Persistent session store. Only a SHA-256 hash of the cookie token is stored.
