@@ -1,24 +1,14 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { apiRequest } from "../../api/http";
+import { toApiQuery } from "./listParams";
+import type { JobListParams } from "./listParams";
 
-// Mirrors the server's enums (server/prisma/schema.prisma).
-export const APPLICATION_STATUSES = [
-  "SAVED",
-  "APPLIED",
-  "SCREENING",
-  "INTERVIEW",
-  "OFFER",
-  "REJECTED",
-  "WITHDRAWN",
-] as const;
-export const WORK_ARRANGEMENTS = ["ONSITE", "HYBRID", "REMOTE"] as const;
+import { APPLICATION_STATUSES, WORK_ARRANGEMENTS } from "./enums";
+import type { ApplicationStatus, WorkArrangement } from "./enums";
 
-export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
-export type WorkArrangement = (typeof WORK_ARRANGEMENTS)[number];
-
-export const JOBS_PAGE_SIZE = 20;
-export const MAX_PAGE = 10_000; // the server's limit
+export { APPLICATION_STATUSES, WORK_ARRANGEMENTS } from "./enums";
+export type { ApplicationStatus, WorkArrangement } from "./enums";
 
 export const jobSchema = z.object({
   id: z.string(),
@@ -57,7 +47,8 @@ export type JobPage = z.infer<typeof jobPageSchema>;
 export const jobsKeys = {
   all: ["jobs"] as const,
   lists: ["jobs", "list"] as const,
-  list: (page: number) => ["jobs", "list", { page }] as const,
+  /** Every parameter is in the key; lists inside it are in canonical order. */
+  list: (params: JobListParams) => ["jobs", "list", params] as const,
   detail: (id: string) => ["jobs", "detail", id] as const,
 };
 
@@ -86,15 +77,15 @@ export type JobChanges = Partial<JobInput>;
 
 const jobPath = (id: string) => `/jobs/${encodeURIComponent(id)}`;
 
-/** One page of the user's applications, most recently updated first. */
-export function jobsListQuery(page: number) {
+/** One page of the user's applications, as selected by the URL's search, filters and sort. */
+export function jobsListQuery(params: JobListParams) {
   return queryOptions({
-    queryKey: jobsKeys.list(page),
-    queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(JOBS_PAGE_SIZE) });
-      return apiRequest(`/jobs?${params.toString()}`, { schema: jobPageSchema, signal });
-    },
-    // Keep showing the current page while the next one loads, instead of a blank table.
+    queryKey: jobsKeys.list(params),
+    // Passing the signal lets TanStack Query abort this request once its result is obsolete
+    // (the filters changed before it finished).
+    queryFn: ({ signal }) =>
+      apiRequest(`/jobs?${toApiQuery(params)}`, { schema: jobPageSchema, signal }),
+    // Keep showing the current rows while the next ones load, instead of a blank table.
     placeholderData: keepPreviousData,
   });
 }

@@ -75,12 +75,17 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
     accent, control borders `slate-500` (3:1 contrast), no animation beyond the spinner.
   - Layout: desktop sidebar from 1024 px (`lg`), mobile drawer below; the account menu is a
     disclosure button, not an ARIA `menu`.
-  - Lists (`features/applications/`): query keys from `jobsKeys`, `placeholderData:
-keepPreviousData` between pages, page number in `?page=` (invalid → 1). Every list handles
-    loading (skeleton plus one `role="status"` message), empty, past-the-end and error-with-retry
-    states. Tables use a `caption`, `th scope`, a row header for the record name, a focusable
-    scroll region and links named after the record ("Edit Acme, Engineer"). Calendar dates are
-    formatted in UTC (`formatCalendarDate`) so they never shift a day.
+  - Lists (`features/applications/`): the URL is the list state. `listParams.ts` parses it
+    leniently (invalid values → defaults, so the server never sees them), writes it without
+    defaults (`toSearchString`) and builds the API query (`toApiQuery`). Query keys hold every
+    parameter (`jobsKeys.list(params)`); the query passes TanStack Query's `signal`, so obsolete
+    requests are aborted. Any change but the page returns to page 1; search waits
+    `SEARCH_DELAY_MS` and replaces the history entry, other changes push one. Every list handles
+    loading (skeleton plus one `role="status"` message), empty, no-matches, past-the-end and
+    error-with-retry states, and keeps rows on screen (`keepPreviousData`, `aria-busy`) while
+    new ones load. Tables use a `caption`, `th scope`, `aria-sort`, a row header for the record
+    name, a focusable scroll region and links named after the record ("Edit Acme, Engineer").
+    Calendar dates are formatted in UTC (`formatCalendarDate`) so they never shift a day.
   - Record forms (`JobApplicationForm`): the form schema (`jobForm.ts`) mirrors the server's
     rules and turns input strings into the API payload (`""` → `null`). The form owns the
     double-submit guard, its own pending state (not `isSubmitting`, which an ignored second

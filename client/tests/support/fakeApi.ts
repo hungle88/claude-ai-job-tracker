@@ -4,6 +4,8 @@ export interface ApiCall {
   method: string;
   path: string;
   body: unknown;
+  /** The request's AbortSignal, to check that obsolete requests are cancelled. */
+  signal: AbortSignal | undefined;
 }
 
 type Handler = () => Response | Promise<Response>;
@@ -47,7 +49,7 @@ export function mockApi(routes: Record<string, Handler>) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const method = init?.method ?? "GET";
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-    calls.push({ method, path: url, body });
+    calls.push({ method, path: url, body, signal: init?.signal ?? undefined });
     const handler = routes[`${method} ${url}`];
     if (!handler) {
       return Promise.resolve(apiError(500, "INTERNAL_ERROR", `No mock for ${method} ${url}`));

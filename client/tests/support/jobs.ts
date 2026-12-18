@@ -31,7 +31,18 @@ export function makePage(jobs: Job[], page = 1, total = jobs.length, pageSize = 
   return { data: jobs, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
 }
 
-export const listUrl = (page = 1) => `GET /api/jobs?page=${String(page)}&pageSize=20`;
+/**
+ * The fake-API key for a list request, in the order the client sends parameters:
+ * `listUrl(2)`, `listUrl(1, { q: "acme", status: "APPLIED,OFFER" })`, `listUrl(1, {}, 50)`.
+ */
+export function listUrl(page = 1, filters: Record<string, string> = {}, pageSize = 20) {
+  const order = ["q", "status", "workArrangement", "sortBy", "sortOrder"];
+  const parts = order
+    .filter((key) => filters[key] !== undefined)
+    .map((key) => `${key}=${encodeURIComponent(filters[key] ?? "").replace(/%2C/g, ",")}`);
+  parts.push(`page=${String(page)}`, `pageSize=${String(pageSize)}`);
+  return `GET /api/jobs?${parts.join("&")}`;
+}
 
 /** The fake-API key for one application: `jobUrl(id)`, `jobUrl(id, "PATCH")`. */
 export const jobUrl = (id: string, method = "GET") => `${method} /api/jobs/${id}`;

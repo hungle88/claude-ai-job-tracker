@@ -23,8 +23,8 @@ describe("login", () => {
 
     expect(await screen.findByRole("heading", { name: "New application" })).toBeInTheDocument();
     expect(location()).toBe("/applications/new");
-    expect(calls.find((c) => c.method === "POST")).toEqual({
-      method: "POST",
+    const login = calls.find((c) => c.method === "POST");
+    expect({ path: login?.path, body: login?.body }).toEqual({
       path: "/api/auth/login",
       body: { email: "ada@example.com", password: PASSWORD },
     });

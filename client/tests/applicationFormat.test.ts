@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APPLICATION_STATUSES } from "../src/features/applications/api";
-import { parsePage } from "../src/features/applications/ApplicationsPage";
+import { parsePage } from "../src/features/applications/listParams";
 import {
   formatCalendarDate,
   formatSalary,

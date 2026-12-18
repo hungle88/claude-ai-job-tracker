@@ -42,14 +42,21 @@ function Missing({ label }: { label: string }) {
   );
 }
 
+export interface SortedColumn {
+  column: (typeof APPLICATION_COLUMNS)[number];
+  direction: "ascending" | "descending";
+}
+
 interface ApplicationsTableProps {
   jobs: Job[];
   caption: string;
   /** Another page is loading: the rows shown are about to change. */
   busy?: boolean;
+  /** The column the rows are ordered by, announced with aria-sort. */
+  sorted?: SortedColumn;
 }
 
-export function ApplicationsTable({ jobs, caption, busy = false }: ApplicationsTableProps) {
+export function ApplicationsTable({ jobs, caption, busy = false, sorted }: ApplicationsTableProps) {
   const captionId = useId();
 
   return (
@@ -68,6 +75,7 @@ export function ApplicationsTable({ jobs, caption, busy = false }: ApplicationsT
               <th
                 key={column}
                 scope="col"
+                aria-sort={sorted?.column === column ? sorted.direction : undefined}
                 className={cx(
                   TABLE_CLASSES.headCell,
                   index === 0 && cx(TABLE_CLASSES.sticky, "bg-slate-50"),
