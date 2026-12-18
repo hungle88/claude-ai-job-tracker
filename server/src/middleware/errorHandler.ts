@@ -12,13 +12,10 @@ function isBodyParserError(err: unknown): err is { type: string; status: number 
   return typeof err === "object" && err !== null && "type" in err && "status" in err;
 }
 
-// Prisma engine codes and, with the pg driver adapter, raw socket codes for an unreachable DB.
-const DATABASE_UNAVAILABLE_CODES = new Set([
-  "P1001",
-  "P1002",
-  "P1008",
-  "P1017",
-  "P2024",
+// Prisma engine codes for an unreachable database or exhausted pool.
+const DATABASE_UNAVAILABLE_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024"]);
+
+const NETWORK_ERROR_CODES = new Set([
   "ECONNREFUSED",
   "ECONNRESET",
   "ETIMEDOUT",
@@ -26,13 +23,30 @@ const DATABASE_UNAVAILABLE_CODES = new Set([
   "EAI_AGAIN",
 ]);
 
+/**
+ * Raw socket errors that reach us unwrapped. Interactive `$transaction` calls surface pg's own
+ * error (an AggregateError with code ECONNREFUSED), and pg-pool's connect timeout has no code.
+ */
+function isNetworkError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const code = "code" in err ? err.code : undefined;
+  return (
+    (typeof code === "string" && NETWORK_ERROR_CODES.has(code)) ||
+    err.message === "timeout exceeded when trying to connect"
+  );
+}
+
 /** Maps database errors to API errors without exposing database messages to clients. */
 function fromPrismaError(err: unknown): AppError | undefined {
+  if (isNetworkError(err) && !(err instanceof Prisma.PrismaClientKnownRequestError)) {
+    return new AppError(503, "SERVICE_UNAVAILABLE", "Service temporarily unavailable");
+  }
   if (err instanceof Prisma.PrismaClientInitializationError) {
     return new AppError(503, "SERVICE_UNAVAILABLE", "Database unavailable");
   }
   if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return undefined;
-  if (DATABASE_UNAVAILABLE_CODES.has(err.code)) {
+  // With the pg driver adapter, an unreachable database arrives as a socket code (ECONNREFUSED).
+  if (DATABASE_UNAVAILABLE_CODES.has(err.code) || NETWORK_ERROR_CODES.has(err.code)) {
     return new AppError(503, "SERVICE_UNAVAILABLE", "Database unavailable");
   }
   switch (err.code) {

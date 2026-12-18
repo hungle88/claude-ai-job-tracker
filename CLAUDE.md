@@ -44,16 +44,29 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
 - **Client:** one folder per feature in `client/src/features/<feature>/` (components, hooks,
   schemas, types). API calls go through `src/api/http.ts` (`apiRequest`, `ApiError`). Server state
   lives in TanStack Query, list filters in URL search params, everything else in local React state.
-- **API:** business endpoints under `/api/v1`; infrastructure endpoints unversioned under `/api`
-  (`GET /api/health` liveness, `GET /api/health/ready` database check). In dev, Vite proxies
-  `/api` to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin).
-  Every error is `{ error: { code, message, details? } }`, produced by `AppError` and the central
-  `errorHandler`, which also maps Prisma errors (P2002/P2003 → 409, P2025 → 404, unreachable
-  database → 503) and never returns database or internal messages to clients. Lists return `{ data, meta: { page, pageSize, total, totalPages } }`, with
-  `pageSize` capped at 100 and `sortBy` limited to an allowlist.
-- **Auth:** server-side sessions. A random token goes in an httpOnly, Secure, SameSite=Lax cookie,
-  and only its SHA-256 hash is stored in `Session`. Passwords are hashed with argon2id. CSRF is
-  covered by SameSite=Lax plus the Origin and JSON-only checks above.
+- **API:** everything under `/api`, unversioned (one SPA ships with its API): `/api/health`,
+  `/api/health/ready`, `/api/auth/*`, and later `/api/applications`. In dev, Vite proxies `/api`
+  to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin). Every error is
+  `{ error: { code, message, details? } }`, produced by `AppError` and the central `errorHandler`,
+  which also maps Prisma errors (P2002/P2003 → 409, P2025 → 404, unreachable database → 503) and
+  never returns database or internal messages to clients. Lists return
+  `{ data, meta: { page, pageSize, total, totalPages } }`, with `pageSize` capped at 100 and
+  `sortBy` limited to an allowlist.
+- **Auth** (`server/src/modules/auth/`): `POST /api/auth/register` (201, signs in),
+  `POST /api/auth/login`, `POST /api/auth/logout` (204, idempotent), `GET /api/auth/me`.
+  - Sessions live in the `Session` table. The cookie holds 32 random bytes (base64url); only their
+    SHA-256 hash is stored. Expiry slides to 7 days after last use, capped at 30 days after
+    creation; `lastUsedAt`/`expiresAt` are written at most hourly. Expired sessions are deleted on
+    sight. Login and register always issue a new session, and login deletes the one the request
+    arrived with.
+  - Cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` = time to expiry. Production:
+    `__Host-ct_session` + `Secure`. Development and test: `ct_session`, not Secure (plain HTTP).
+  - Passwords: argon2id (m=19456 KiB, t=2, p=1), 12–128 characters. Login failures are one generic
+    401 for unknown email and wrong password, with a dummy hash check so timing matches.
+  - Rate limits (in memory, per IP): 10 _failed_ logins per 15 minutes, 5 registrations per hour.
+  - Protect routes with `requireAuth`; read the user with `authUser(res)`. Return users only through
+    `publicUserSelect`; never select `passwordHash` or `tokenHash` into a response.
+  - CSRF: SameSite=Lax plus the Origin and JSON-only checks above. No CSRF tokens.
 - **Data model:** `server/prisma/schema.prisma` is the source of truth. Three models: User,
   Session (the persistent session store), JobApplication (recruiter name/email and notes are
   columns; `ApplicationStatus`: WISHLIST, APPLIED, SCREENING, INTERVIEWING, OFFER, ACCEPTED,
@@ -109,7 +122,8 @@ Server only: `npm run test:db` (database tests against `careertrack_test`), `npm
   route boundary, and env vars by `src/config/env.ts` at boot. AI output is validated against a Zod
   schema before it is stored or returned. Client forms use React Hook Form with a Zod resolver. Cap
   string lengths and payload sizes.
-- **Enforce authentication and resource ownership.** Every route except auth and `/api/health` requires a
+- **Enforce authentication and resource ownership.** Every route except `/api/auth/register`,
+  `/api/auth/login`, `/api/auth/logout` and `/api/health` requires `requireAuth` and a
   valid session. Every query on user data is scoped by `userId` in the service layer, never trusting
   an ID from the client alone. A resource owned by another user returns **404**, not 403.
 - **Accessibility.** Use semantic HTML (real `button`, `a`, headings in order, landmarks). Every

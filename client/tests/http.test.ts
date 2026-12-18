@@ -17,7 +17,7 @@ describe("apiRequest", () => {
 
     expect(data).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/things",
+      "/api/things",
       expect.objectContaining({
         method: "POST",
         credentials: "include",
@@ -69,13 +69,6 @@ describe("apiRequest", () => {
     const abort = new DOMException("aborted", "AbortError");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
     await expect(apiRequest("/x")).rejects.toBe(abort);
-  });
-
-  it("uses the unversioned /api base when asked", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { status: "ok" }));
-    vi.stubGlobal("fetch", fetchMock);
-    await apiRequest("/health", { base: "/api" });
-    expect(fetchMock).toHaveBeenCalledWith("/api/health", expect.anything());
   });
 
   it("returns undefined for 204 No Content", async () => {

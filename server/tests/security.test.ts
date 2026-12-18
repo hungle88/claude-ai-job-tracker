@@ -42,7 +42,7 @@ describe("CORS", () => {
 // 404 handler. 404 therefore means "allowed through"; 403 or 415 means "blocked".
 describe("CSRF protection on state-changing requests", () => {
   it("blocks a cross-origin POST", async () => {
-    const res = await request(app).post("/api/v1/things").set("Origin", BLOCKED).send({ a: 1 });
+    const res = await request(app).post("/api/things").set("Origin", BLOCKED).send({ a: 1 });
     expect(res.status).toBe(403);
     expect(res.body).toEqual({
       error: { code: "FORBIDDEN", message: "Cross-origin request blocked" },
@@ -50,15 +50,14 @@ describe("CSRF protection on state-changing requests", () => {
   });
 
   it.each(["PATCH", "DELETE"] as const)("blocks a cross-origin %s", async (method) => {
-    const req =
-      method === "PATCH" ? request(app).patch("/api/v1/x") : request(app).delete("/api/v1/x");
+    const req = method === "PATCH" ? request(app).patch("/api/x") : request(app).delete("/api/x");
     const res = await req.set("Origin", BLOCKED);
     expect(res.status).toBe(403);
   });
 
   it("allows a same-origin POST", async () => {
     const res = await request(app)
-      .post("/api/v1/things")
+      .post("/api/things")
       .set("Host", "api.example.test")
       .set("Origin", "http://api.example.test")
       .send({ a: 1 });
@@ -66,12 +65,12 @@ describe("CSRF protection on state-changing requests", () => {
   });
 
   it("allows a POST from a configured origin", async () => {
-    const res = await request(app).post("/api/v1/things").set("Origin", ALLOWED).send({ a: 1 });
+    const res = await request(app).post("/api/things").set("Origin", ALLOWED).send({ a: 1 });
     expect(res.status).toBe(404);
   });
 
   it("allows a POST without an Origin header (non-browser clients)", async () => {
-    const res = await request(app).post("/api/v1/things").send({ a: 1 });
+    const res = await request(app).post("/api/things").send({ a: 1 });
     expect(res.status).toBe(404);
   });
 
@@ -85,7 +84,7 @@ describe("CSRF protection on state-changing requests", () => {
     ["application/x-www-form-urlencoded", "a=1"],
     ["multipart/form-data; boundary=x", "--x--"],
   ])("rejects a %s body with 415", async (type, body) => {
-    const res = await request(app).post("/api/v1/things").set("Content-Type", type).send(body);
+    const res = await request(app).post("/api/things").set("Content-Type", type).send(body);
     expect(res.status).toBe(415);
     expect(res.body).toEqual({
       error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Request body must be application/json" },
@@ -94,14 +93,14 @@ describe("CSRF protection on state-changing requests", () => {
 
   it("accepts a JSON body with a charset parameter", async () => {
     const res = await request(app)
-      .post("/api/v1/things")
+      .post("/api/things")
       .set("Content-Type", "application/json; charset=utf-8")
       .send(JSON.stringify({ a: 1 }));
     expect(res.status).toBe(404);
   });
 
   it("allows a DELETE without a body", async () => {
-    const res = await request(app).delete("/api/v1/things/1");
+    const res = await request(app).delete("/api/things/1");
     expect(res.status).toBe(404);
   });
 });
@@ -109,7 +108,7 @@ describe("CSRF protection on state-changing requests", () => {
 describe("request parsing and headers", () => {
   it("returns 400 for malformed JSON", async () => {
     const res = await request(app)
-      .post("/api/v1/things")
+      .post("/api/things")
       .set("Content-Type", "application/json")
       .send("{bad json");
     expect(res.status).toBe(400);
@@ -120,7 +119,7 @@ describe("request parsing and headers", () => {
 
   it("returns 400 for a non-object JSON body (strict mode)", async () => {
     const res = await request(app)
-      .post("/api/v1/things")
+      .post("/api/things")
       .set("Content-Type", "application/json")
       .send('"just a string"');
     expect(res.status).toBe(400);
@@ -128,7 +127,7 @@ describe("request parsing and headers", () => {
 
   it("returns 413 for a body over 200 kB", async () => {
     const res = await request(app)
-      .post("/api/v1/things")
+      .post("/api/things")
       .set("Content-Type", "application/json")
       .send(JSON.stringify({ x: "a".repeat(201 * 1024) }));
     expect(res.status).toBe(413);
@@ -136,10 +135,10 @@ describe("request parsing and headers", () => {
   });
 
   it("returns a JSON 404 for unknown routes", async () => {
-    const res = await request(app).get("/api/v1/nope");
+    const res = await request(app).get("/api/nope");
     expect(res.status).toBe(404);
     expect(res.body).toEqual({
-      error: { code: "NOT_FOUND", message: "Route GET /api/v1/nope not found" },
+      error: { code: "NOT_FOUND", message: "Route GET /api/nope not found" },
     });
   });
 

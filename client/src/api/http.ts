@@ -11,12 +11,10 @@ export class ApiError extends Error {
   }
 }
 
-/** Versioned business API. Infrastructure endpoints such as health live under "/api". */
-const API_BASE = "/api/v1";
+const API_BASE = "/api";
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
-  base?: "/api/v1" | "/api";
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -41,10 +39,10 @@ function isErrorBody(
  * Throws ApiError for non-2xx responses and network failures (status 0).
  */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", base = API_BASE, body, signal } = options;
+  const { method = "GET", body, signal } = options;
   let response: Response;
   try {
-    response = await fetch(`${base}${path}`, {
+    response = await fetch(`${API_BASE}${path}`, {
       method,
       credentials: "include",
       headers: {

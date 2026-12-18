@@ -39,7 +39,8 @@ Tests: `npm test` needs no database. `npm run test:db` runs against the separate
 the database name ends with `_test`.
 
 Health checks (unversioned): `GET /api/health` (process up) and `GET /api/health/ready`
-(database reachable). Business endpoints live under `/api/v1`.
+(database reachable). Auth: `POST /api/auth/register`, `POST /api/auth/login`,
+`POST /api/auth/logout`, `GET /api/auth/me` (session cookie).
 
 ## Client
 

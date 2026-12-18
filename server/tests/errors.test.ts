@@ -64,6 +64,32 @@ describe("errorHandler", () => {
     expect(JSON.stringify(res.body)).not.toContain("secret init detail");
   });
 
+  it.each([
+    [
+      "an AggregateError from an interactive transaction",
+      Object.assign(new AggregateError([new Error("connect ECONNREFUSED ::1:5432")], ""), {
+        code: "ECONNREFUSED",
+      }),
+    ],
+    [
+      "a plain socket timeout",
+      Object.assign(new Error("secret socket detail"), { code: "ETIMEDOUT" }),
+    ],
+    ["pg-pool's connect timeout", new Error("timeout exceeded when trying to connect")],
+  ])("maps %s to 503 without leaking details", async (_label, err) => {
+    const res = await request(appThrowing(err)).get("/boom");
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({
+      error: { code: "SERVICE_UNAVAILABLE", message: "Service temporarily unavailable" },
+    });
+  });
+
+  it("does not treat an ordinary error with an unrelated code as a network error", async () => {
+    const err = Object.assign(new Error("x"), { code: "ERR_SOMETHING_ELSE" });
+    const res = await request(appThrowing(err)).get("/boom");
+    expect(res.status).toBe(500);
+  });
+
   it("hides unmapped Prisma errors and unknown errors behind a generic 500", async () => {
     for (const err of [known("P2000"), new Error("secret internal detail")]) {
       const res = await request(appThrowing(err)).get("/boom");

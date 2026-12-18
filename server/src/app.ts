@@ -4,6 +4,7 @@ import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestId } from "./middleware/requestId.js";
 import { corsMiddleware, csrfProtection, noStore } from "./middleware/security.js";
+import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 
 /** Builds the Express app without listening, so tests can drive it with Supertest. */
@@ -21,8 +22,8 @@ export function createApp(): express.Express {
   app.use(csrfProtection(env.CORS_ORIGINS));
   app.use(express.json({ limit: "200kb", strict: true }));
 
-  // Unversioned: infrastructure checks must not change with the API version.
   app.use("/api/health", healthRouter);
+  app.use("/api/auth", createAuthRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);
