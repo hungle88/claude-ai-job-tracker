@@ -42,8 +42,22 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   requests: a foreign `Origin` gets 403, a non-JSON body gets 415) → JSON parser (strict, 200 kB) →
   routes → 404 → `errorHandler`.
 - **Client:** one folder per feature in `client/src/features/<feature>/` (components, hooks,
-  schemas, types). API calls go through `src/api/http.ts` (`apiRequest`, `ApiError`). Server state
-  lives in TanStack Query, list filters in URL search params, everything else in local React state.
+  schemas, types). Server state lives in TanStack Query, list filters in URL search params,
+  everything else in local React state.
+  - API calls go through `apiRequest(path, { schema, method, body, signal })` in
+    `src/api/http.ts`: it sends the cookie, validates the response with the Zod `schema` (no
+    schema → `undefined`, for 204s), times out after 30 s, and throws `ApiError` (`status` 0 for
+    network/`TIMEOUT`; `INVALID_RESPONSE` for a bad body). Caller aborts are rethrown unchanged.
+    Show errors with `errorMessage(error)` or `<ErrorAlert>`, never raw text; map a 400/409 to
+    form fields with `applyServerFieldErrors`.
+  - Session: `useSession()` (query key `["auth","session"]`; `null` = signed out). Signed-in
+    routes sit under `RequireAuth` → `AppLayout`; `/login` and `/register` under `GuestOnly`,
+    which follows `redirectTo` only through `safeRedirectPath`. A 401 from any non-auth query or
+    mutation signs the user out (`lib/queryClient.ts`). Login clears other cached data; logout
+    does a full page load. Queries retry only network/5xx errors; mutations never retry.
+  - Each page sets its title with `usePageTitle`. Page errors render inside `AppLayout`
+    (`RouteErrorPage`), keeping the navigation. Pages for unbuilt phases use
+    `UnavailableFeature`, a heading and one honest line, no fake data or dead controls.
 - **API:** everything under `/api`, unversioned (one SPA ships with its API): `/api/health`,
   `/api/health/ready`, `/api/auth/*`, `/api/jobs`. In dev, Vite proxies `/api`
   to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin). Every error is

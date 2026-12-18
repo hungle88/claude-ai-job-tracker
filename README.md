@@ -53,6 +53,11 @@ npm install
 npm run dev                 # http://localhost:5173, proxies /api to the server
 ```
 
+Open http://localhost:5173 and create an account. Routes: `/login`, `/register`, `/dashboard`,
+`/applications`, `/applications/new`, `/applications/:id`, `/applications/:id/edit`,
+`/ai/resume-analysis`, `/ai/cover-letter`. Everything except `/login` and `/register` requires
+signing in. The dashboard, application and AI pages are placeholders until their phases ship.
+
 ## Quality checks (run in each folder)
 
 ```bash
