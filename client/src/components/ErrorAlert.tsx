@@ -1,26 +1,35 @@
 import { errorMessage } from "../api/http";
+import { Alert } from "./ui/Alert";
+import { Button } from "./ui/Button";
 
 interface ErrorAlertProps {
   error: unknown;
   title?: string;
   onRetry?: () => void;
+  className?: string;
 }
 
-/** An announced error with a user-safe message and an optional retry. */
-export function ErrorAlert({ error, title = "Something went wrong", onRetry }: ErrorAlertProps) {
+/** An error Alert with a user-safe message for any thrown value, and an optional retry. */
+export function ErrorAlert({
+  error,
+  title = "Something went wrong",
+  onRetry,
+  className,
+}: ErrorAlertProps) {
   return (
-    <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-4 text-red-900">
-      <p className="font-semibold">{title}</p>
-      <p className="mt-1 text-sm">{errorMessage(error)}</p>
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-3 rounded-md border border-red-700 px-3 py-1.5 text-sm font-medium text-red-800 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
-        >
-          Try again
-        </button>
-      )}
-    </div>
+    <Alert
+      tone="error"
+      title={title}
+      className={className}
+      actions={
+        onRetry && (
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        )
+      }
+    >
+      {errorMessage(error)}
+    </Alert>
   );
 }

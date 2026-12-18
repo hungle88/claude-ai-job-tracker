@@ -1,69 +1,69 @@
-import { NavLink, Outlet } from "react-router";
-import { ErrorAlert } from "../ErrorAlert";
+import { useState } from "react";
+import { Outlet } from "react-router";
 import { useLogout, useSession } from "../../features/auth/session";
+import { ErrorAlert } from "../ErrorAlert";
+import { cx, FOCUS_RING } from "../ui/cx";
+import { MenuIcon } from "../ui/icons";
+import { MobileNav } from "./MobileNav";
+import { Brand, Sidebar } from "./Sidebar";
+import { UserMenu } from "./UserMenu";
 
-const NAV_ITEMS = [
-  { to: "/dashboard", label: "Dashboard" },
-  { to: "/applications", label: "Applications" },
-  { to: "/ai/resume-analysis", label: "Resume analysis" },
-  { to: "/ai/cover-letter", label: "Cover letter" },
-] as const;
-
-/** The signed-in frame: header, navigation (aria-current on the active link) and log out. */
+/** The signed-in shell: sidebar (desktop) or drawer (mobile), header with the user menu, content. */
 export function AppLayout() {
   const { data: user } = useSession();
   const logout = useLogout();
+  const [navOpen, setNavOpen] = useState(false);
 
   return (
-    <>
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <NavLink to="/dashboard" className="text-lg font-semibold text-indigo-700">
-            CareerTrack AI
-          </NavLink>
-          <nav aria-label="Main" className="flex-1">
-            <ul className="flex flex-wrap gap-1">
-              {NAV_ITEMS.map((item) => (
-                <li key={item.to}>
-                  <NavLink
-                    to={item.to}
-                    className={({ isActive }) =>
-                      `block rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-indigo-600 ${
-                        isActive
-                          ? "bg-indigo-50 text-indigo-800 underline underline-offset-4"
-                          : "text-slate-700 hover:bg-slate-100"
-                      }`
-                    }
-                  >
-                    {item.label}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <div className="flex items-center gap-3">
-            {user && <span className="text-sm text-slate-700">{user.name}</span>}
-            <button
-              type="button"
-              onClick={() => {
-                logout.mutate();
-              }}
-              disabled={logout.isPending}
-              className="rounded-md border border-slate-400 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
-            >
-              {logout.isPending ? "Logging out…" : "Log out"}
-            </button>
+    <div className="min-h-screen bg-slate-50">
+      <Sidebar />
+      <div className="flex min-h-screen flex-col lg:pl-64">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 sm:px-6 lg:px-8">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={navOpen}
+            onClick={() => {
+              setNavOpen(true);
+            }}
+            className={cx(
+              "-ml-1.5 rounded-md p-1.5 text-slate-700 hover:bg-slate-100 lg:hidden",
+              FOCUS_RING,
+            )}
+          >
+            <MenuIcon className="size-6" />
+            <span className="sr-only">Open navigation</span>
+          </button>
+          <div className="lg:hidden">
+            <Brand />
           </div>
-        </div>
-      </header>
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-        {logout.isError && (
-          <div className="mb-6">
-            <ErrorAlert title="Could not log out" error={logout.error} />
+          <div className="ml-auto">
+            {user && (
+              <UserMenu
+                user={user}
+                onLogout={() => {
+                  logout.mutate();
+                }}
+                logoutPending={logout.isPending}
+              />
+            )}
           </div>
-        )}
-        <Outlet />
-      </main>
-    </>
+        </header>
+        <main id="main" className="flex-1 px-4 py-8 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-6xl">
+            {logout.isError && (
+              <ErrorAlert title="Could not log out" error={logout.error} className="mb-6" />
+            )}
+            <Outlet />
+          </div>
+        </main>
+      </div>
+      <MobileNav
+        open={navOpen}
+        onClose={() => {
+          setNavOpen(false);
+        }}
+      />
+    </div>
   );
 }

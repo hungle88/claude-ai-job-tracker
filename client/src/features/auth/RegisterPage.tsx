@@ -4,8 +4,9 @@ import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
 import { ErrorAlert } from "../../components/ErrorAlert";
 import { applyServerFieldErrors } from "../../components/form/serverErrors";
-import { SubmitButton } from "../../components/form/SubmitButton";
-import { TextField } from "../../components/form/TextField";
+import { Button } from "../../components/ui/Button";
+import { cx, FOCUS_RING } from "../../components/ui/cx";
+import { Input } from "../../components/ui/Input";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { registerSchema } from "./schemas";
 import { useRegister } from "./session";
@@ -39,23 +40,26 @@ export function RegisterPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-2xl font-bold">Create an account</h1>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Create an account</h1>
+        <p className="mt-1 text-sm text-slate-700">Track every application in one place.</p>
+      </div>
       {formError !== null && <ErrorAlert title="Could not create your account" error={formError} />}
       <form noValidate onSubmit={(event) => void onSubmit(event)} className="space-y-4">
-        <TextField
+        <Input
           label="Name"
           autoComplete="name"
           error={errors.name?.message}
           {...register("name")}
         />
-        <TextField
+        <Input
           label="Email"
           type="email"
           autoComplete="email"
           error={errors.email?.message}
           {...register("email")}
         />
-        <TextField
+        <Input
           label="Password"
           type="password"
           autoComplete="new-password"
@@ -63,17 +67,23 @@ export function RegisterPage() {
           error={errors.password?.message}
           {...register("password")}
         />
-        <SubmitButton
-          pending={registerUser.isPending}
-          label="Create account"
-          pendingLabel="Creating account…"
-        />
+        <Button
+          type="submit"
+          fullWidth
+          loading={registerUser.isPending}
+          loadingText="Creating account…"
+        >
+          Create account
+        </Button>
       </form>
       <p className="text-sm text-slate-700">
         Already have an account?{" "}
         <Link
           to={{ pathname: "/login", search: searchParams.toString() }}
-          className="font-medium text-indigo-700 underline underline-offset-2"
+          className={cx(
+            "rounded-sm font-medium text-indigo-700 underline underline-offset-2",
+            FOCUS_RING,
+          )}
         >
           Log in
         </Link>

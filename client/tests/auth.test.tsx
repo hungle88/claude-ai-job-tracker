@@ -122,7 +122,13 @@ describe("login", () => {
     await user.type(await screen.findByLabelText("Email"), "ada@example.com");
     await user.type(screen.getByLabelText("Password"), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Log in" }));
-    expect(await screen.findByRole("button", { name: "Logging in…" })).toBeDisabled();
+    const busy = await screen.findByRole("button", { name: "Logging in…" });
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveAttribute("aria-busy", "true");
+    await user.click(busy); // ignored while busy: no second request
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(
+      1,
+    );
     answer(json(200, { user: testUser }));
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
   });
@@ -212,7 +218,8 @@ describe("logout", () => {
       "POST /api/auth/logout": () => new Response(null, { status: 204 }),
     });
     const { user } = renderApp("/applications");
-    await user.click(await screen.findByRole("button", { name: "Log out" }));
+    await user.click(await screen.findByRole("button", { name: /account menu/ }));
+    await user.click(screen.getByRole("button", { name: "Log out" }));
     await waitFor(() => {
       expect(hardNavigate).toHaveBeenCalledWith("/login");
     });
@@ -226,7 +233,8 @@ describe("logout", () => {
       "POST /api/auth/logout": () => apiError(503, "SERVICE_UNAVAILABLE", "Database unavailable"),
     });
     const { user } = renderApp("/applications");
-    await user.click(await screen.findByRole("button", { name: "Log out" }));
+    await user.click(await screen.findByRole("button", { name: /account menu/ }));
+    await user.click(screen.getByRole("button", { name: "Log out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not log out");
     expect(hardNavigate).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Applications" })).toBeInTheDocument();

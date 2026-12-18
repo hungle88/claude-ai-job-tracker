@@ -1,5 +1,7 @@
 import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 import { ApiError, errorMessage } from "../api/http";
+import { Button, buttonClasses } from "../components/ui/Button";
+import { ErrorIcon } from "../components/ui/icons";
 import { usePageTitle } from "../lib/usePageTitle";
 import { NotFoundContent } from "./NotFoundPage";
 
@@ -17,27 +19,23 @@ export function RouteErrorPage() {
   if (notFound) return <NotFoundContent />;
 
   return (
-    <section role="alert" className="mx-auto max-w-md space-y-4 py-8 text-center">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
+    <section role="alert" className="mx-auto max-w-md space-y-4 py-6 text-center">
+      <ErrorIcon className="mx-auto size-10 text-red-700" />
+      <h1 className="text-2xl font-bold tracking-tight text-slate-900">Something went wrong</h1>
       <p className="text-slate-700">
         {error instanceof ApiError
           ? errorMessage(error)
           : "This page hit an unexpected error. Reloading usually fixes it."}
       </p>
-      <div className="flex justify-center gap-4">
-        <button
-          type="button"
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button
           onClick={() => {
             window.location.reload();
           }}
-          className="rounded-md bg-indigo-700 px-4 py-2 font-semibold text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
         >
           Reload page
-        </button>
-        <Link
-          to="/dashboard"
-          className="self-center font-medium text-indigo-700 underline underline-offset-2"
-        >
+        </Button>
+        <Link to="/dashboard" className={buttonClasses({ variant: "secondary" })}>
           Go to the dashboard
         </Link>
       </div>

@@ -1,8 +1,10 @@
-/** A polite, screen-reader-announced loading message. */
+import { Spinner } from "./ui/Spinner";
+
+/** A page-level loading state, announced to screen readers. */
 export function LoadingStatus({ label }: { label: string }) {
   return (
-    <p role="status" aria-live="polite" className="py-16 text-center text-slate-600">
-      {label}
-    </p>
+    <div className="flex justify-center py-12">
+      <Spinner label={label} showLabel />
+    </div>
   );
 }

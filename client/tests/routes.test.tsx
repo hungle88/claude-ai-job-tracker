@@ -24,7 +24,7 @@ describe("signed-in routes", () => {
     expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByText(testUser.name)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /account menu/ })).toBeInTheDocument();
     await waitFor(() => {
       expect(document.title).toBe(`${heading} · CareerTrack AI`);
     });

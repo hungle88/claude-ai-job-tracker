@@ -58,6 +58,17 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   - Each page sets its title with `usePageTitle`. Page errors render inside `AppLayout`
     (`RouteErrorPage`), keeping the navigation. Pages for unbuilt phases use
     `UnavailableFeature`, a heading and one honest line, no fake data or dead controls.
+  - UI: build from `src/components/ui/` (`Button`, `Input`, `Select`, `Textarea`, `Modal`,
+    `ConfirmDialog`, `Badge`, `Card`, `Pagination`, `Spinner`, `Alert`, `EmptyState`) rather
+    than styling raw elements. Style a router `Link` as a button with `buttonClasses()`; never
+    put a `button` inside a link. Every interactive element uses `FOCUS_RING`. `Button` defaults
+    to `type="button"`; `loading` keeps it focusable. Form fields take `label`, `hint`, `error`
+    and `ref` (spread `register()`). `Modal` is hand-built (jsdom has no `showModal`): it traps
+    focus, makes the page `inert` and restores focus; `ConfirmDialog` focuses Cancel first.
+    `Pagination` renders links from `hrefForPage`. Plain Tailwind: slate neutrals, one indigo
+    accent, control borders `slate-500` (3:1 contrast), no animation beyond the spinner.
+  - Layout: desktop sidebar from 1024 px (`lg`), mobile drawer below; the account menu is a
+    disclosure button, not an ARIA `menu`.
 - **API:** everything under `/api`, unversioned (one SPA ships with its API): `/api/health`,
   `/api/health/ready`, `/api/auth/*`, `/api/jobs`. In dev, Vite proxies `/api`
   to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin). Every error is
