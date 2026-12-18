@@ -6,6 +6,7 @@ import { requestId } from "./middleware/requestId.js";
 import { corsMiddleware, csrfProtection, noStore } from "./middleware/security.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
+import { jobsRouter } from "./modules/jobs/jobs.routes.js";
 
 /** Builds the Express app without listening, so tests can drive it with Supertest. */
 export function createApp(): express.Express {
@@ -24,6 +25,7 @@ export function createApp(): express.Express {
 
   app.use("/api/health", healthRouter);
   app.use("/api/auth", createAuthRouter());
+  app.use("/api/jobs", jobsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -45,7 +45,7 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   schemas, types). API calls go through `src/api/http.ts` (`apiRequest`, `ApiError`). Server state
   lives in TanStack Query, list filters in URL search params, everything else in local React state.
 - **API:** everything under `/api`, unversioned (one SPA ships with its API): `/api/health`,
-  `/api/health/ready`, `/api/auth/*`, and later `/api/applications`. In dev, Vite proxies `/api`
+  `/api/health/ready`, `/api/auth/*`, `/api/jobs`. In dev, Vite proxies `/api`
   to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin). Every error is
   `{ error: { code, message, details? } }`, produced by `AppError` and the central `errorHandler`,
   which also maps Prisma errors (P2002/P2003 → 409, P2025 → 404, unreachable database → 503) and
@@ -67,11 +67,20 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   - Protect routes with `requireAuth`; read the user with `authUser(res)`. Return users only through
     `publicUserSelect`; never select `passwordHash` or `tokenHash` into a response.
   - CSRF: SameSite=Lax plus the Origin and JSON-only checks above. No CSRF tokens.
+- **Jobs** (`server/src/modules/jobs/`, all behind `requireAuth`): `GET /api/jobs?page&pageSize`
+  → `{ data, meta }` (newest update first; pageSize 1–100, default 20), `GET /api/jobs/:id` →
+  `{ job }`, `POST /api/jobs` → 201 `{ job }` + `Location`, `PATCH /api/jobs/:id` → `{ job }`,
+  `DELETE /api/jobs/:id` → 204.
+  - Ownership: every query and write filters on `{ id, userId }`. Another user's job, a missing
+    job and a malformed id all return the same 404. `userId` is never accepted or returned.
+  - Input: strict Zod objects (unknown keys → 400). `null` or `""` clears an optional field.
+    `appliedDate` is `YYYY-MM-DD` in and out. Salary rules (min ≤ max, currency required with a
+    salary) are checked in the service against stored values merged with the PATCH.
 - **Data model:** `server/prisma/schema.prisma` is the source of truth. Three models: User,
   Session (the persistent session store), JobApplication (recruiter name/email and notes are
-  columns; `ApplicationStatus`: WISHLIST, APPLIED, SCREENING, INTERVIEWING, OFFER, ACCEPTED,
-  REJECTED, WITHDRAWN; `WorkArrangement`: ONSITE, HYBRID, REMOTE). Users own applications and
-  sessions, deleted with the user. CHECK constraints (lowercase email, non-blank names, salary
+  columns; `ApplicationStatus`: SAVED, APPLIED, SCREENING, INTERVIEW, OFFER, REJECTED,
+  WITHDRAWN, default SAVED; `WorkArrangement`: ONSITE, HYBRID, REMOTE). Users own applications
+  and sessions, deleted with the user. CHECK constraints (lowercase email, non-blank names, salary
   range, currency format, token-hash format) live in migration SQL because Prisma can't express
   them; keep them when editing. Later phases add their own tables (resumes and AI results in phase
   6). Change the schema only through a new migration (`npm run db:migrate`); never edit an applied
