@@ -5,6 +5,7 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestId } from "./middleware/requestId.js";
 import { corsMiddleware, csrfProtection, noStore } from "./middleware/security.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { jobsRouter } from "./modules/jobs/jobs.routes.js";
 
@@ -26,6 +27,7 @@ export function createApp(): express.Express {
   app.use("/api/health", healthRouter);
   app.use("/api/auth", createAuthRouter());
   app.use("/api/jobs", jobsRouter);
+  app.use("/api/dashboard", dashboardRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

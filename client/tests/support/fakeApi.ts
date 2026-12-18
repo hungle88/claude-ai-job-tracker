@@ -30,10 +30,35 @@ export const testUser = {
 
 export const emptyJobsPage = { data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } };
 
+export const emptyDashboard = {
+  stats: {
+    total: 0,
+    appliedThisWeek: 0,
+    active: 0,
+    byStatus: {
+      SAVED: 0,
+      APPLIED: 0,
+      SCREENING: 0,
+      INTERVIEW: 0,
+      OFFER: 0,
+      REJECTED: 0,
+      WITHDRAWN: 0,
+    },
+    week: { start: "2026-12-14", end: "2026-12-18", timeZone: "UTC" },
+  },
+  recent: [],
+};
+
+/** The dashboard request, for the time zone the tests run in. */
+export const dashboardUrl = `GET /api/dashboard/stats?tz=${encodeURIComponent(
+  Intl.DateTimeFormat().resolvedOptions().timeZone,
+)}`;
+
 /** Signed in, with no applications (pages that load data get a valid, empty answer). */
 export const signedIn = {
   "GET /api/auth/me": () => json(200, { user: testUser }),
   "GET /api/jobs?page=1&pageSize=20": () => json(200, emptyJobsPage),
+  [dashboardUrl]: () => json(200, emptyDashboard),
 };
 export const signedOut = {
   "GET /api/auth/me": () => apiError(401, "UNAUTHORIZED", "Authentication required"),

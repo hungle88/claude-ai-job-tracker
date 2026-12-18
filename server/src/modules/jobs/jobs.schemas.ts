@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApplicationStatus, WorkArrangement } from "../../generated/prisma/enums.js";
+import { single } from "../../lib/query.js";
 
 export const MAX_SALARY = 10_000_000;
 
@@ -83,20 +84,6 @@ export const updateJobSchema = createJobSchema
 export const MAX_PAGE = 10_000;
 export const MAX_PAGE_SIZE = 100;
 export const JOB_SORT_FIELDS = ["updatedAt", "appliedDate", "company"] as const;
-
-/**
- * A scalar query parameter. Express's query parser turns a repeated key into an array, which is
- * rejected rather than silently picking one value.
- */
-function single<T extends z.ZodType>(schema: T) {
-  return z.preprocess((value, ctx) => {
-    if (Array.isArray(value)) {
-      ctx.addIssue({ code: "custom", message: "Provide this parameter only once" });
-      return z.NEVER;
-    }
-    return value;
-  }, schema);
-}
 
 /** A multi-value filter: `?status=A,B` and `?status=A&status=B` both work; duplicates collapse. */
 function multi<T extends z.ZodType<string>>(item: T) {

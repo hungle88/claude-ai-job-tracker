@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/http";
+import { dashboardKeys } from "../dashboard/api";
 import { createJob, deleteJob, jobsKeys, updateJob } from "./api";
 import type { Job, JobChanges } from "./api";
 
-/** Every list page may now be out of date (counts, order, page contents). */
+/** Every list page and the dashboard may now be out of date (counts, order, contents). */
 function invalidateLists(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: jobsKeys.lists });
+  void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
 }
 
 export function useCreateJob() {

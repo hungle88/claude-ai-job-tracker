@@ -98,7 +98,7 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   - Tests: `tests/support/fakeApi.ts` (`signedIn` includes an empty jobs page) and
     `tests/support/jobs.ts` (`makeJob`, `makePage`, `listUrl`, `jobUrl`).
 - **API:** everything under `/api`, unversioned (one SPA ships with its API): `/api/health`,
-  `/api/health/ready`, `/api/auth/*`, `/api/jobs`. In dev, Vite proxies `/api`
+  `/api/health/ready`, `/api/auth/*`, `/api/jobs`, `/api/dashboard/stats`. In dev, Vite proxies `/api`
   to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin). Every error is
   `{ error: { code, message, details? } }`, produced by `AppError` and the central `errorHandler`,
   which also maps Prisma errors (P2002/P2003 → 409, P2025 → 404, unreachable database → 503) and
@@ -134,6 +134,15 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   - Input: strict Zod objects (unknown keys → 400). `null` or `""` clears an optional field.
     `appliedDate` is `YYYY-MM-DD` in and out. Salary rules (min ≤ max, currency required with a
     salary) are checked in the service against stored values merged with the PATCH.
+- **Dashboard** (`server/src/modules/dashboard/`, behind `requireAuth`): `GET
+/api/dashboard/stats?tz=<IANA zone>` (default UTC; unknown zone → 400) →
+  `{ stats: { total, appliedThisWeek, active, byStatus, week }, recent }`. Definitions: total =
+  every application; appliedThisWeek = `appliedDate` from Monday of the current ISO week through
+  today, both in `tz`, any status; active = APPLIED, SCREENING, INTERVIEW or OFFER; byStatus =
+  current count per status, every status present (a snapshot: there is no status history);
+  recent = the 5 newest by `createdAt`, then `id`. Total and active are derived from the same
+  `groupBy` as byStatus so they always agree. The service takes `now` so tests can fix the date.
+  The client sends the browser's zone, and job mutations invalidate `dashboardKeys.all`.
 - **Data model:** `server/prisma/schema.prisma` is the source of truth. Three models: User,
   Session (the persistent session store), JobApplication (recruiter name/email and notes are
   columns; `ApplicationStatus`: SAVED, APPLIED, SCREENING, INTERVIEW, OFFER, REJECTED,
