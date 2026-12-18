@@ -81,8 +81,17 @@ keepPreviousData` between pages, page number in `?page=` (invalid → 1). Every 
     states. Tables use a `caption`, `th scope`, a row header for the record name, a focusable
     scroll region and links named after the record ("Edit Acme, Engineer"). Calendar dates are
     formatted in UTC (`formatCalendarDate`) so they never shift a day.
+  - Record forms (`JobApplicationForm`): the form schema (`jobForm.ts`) mirrors the server's
+    rules and turns input strings into the API payload (`""` → `null`). The form owns the
+    double-submit guard, its own pending state (not `isSubmitting`, which an ignored second
+    submit clears) and error display; pages pass an `onSubmit` that rejects with the API error.
+    Edits send only changed fields (`changedFields`); no changes means no request. Mutations
+    (`mutations.ts`) store the saved record under `jobsKeys.detail(id)` and invalidate
+    `jobsKeys.lists`; delete removes the record and treats a 404 as already deleted. Deletes go
+    through `ConfirmDialog`. One-time confirmations travel in router state (`withNotice`,
+    `useNotice`), which is cleared after reading.
   - Tests: `tests/support/fakeApi.ts` (`signedIn` includes an empty jobs page) and
-    `tests/support/jobs.ts` (`makeJob`, `makePage`, `listUrl`).
+    `tests/support/jobs.ts` (`makeJob`, `makePage`, `listUrl`, `jobUrl`).
 - **API:** everything under `/api`, unversioned (one SPA ships with its API): `/api/health`,
   `/api/health/ready`, `/api/auth/*`, `/api/jobs`. In dev, Vite proxies `/api`
   to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin). Every error is

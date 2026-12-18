@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { ErrorAlert } from "../../components/ErrorAlert";
+import { Alert } from "../../components/ui/Alert";
 import { buttonClasses } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Pagination } from "../../components/ui/Pagination";
@@ -8,6 +9,7 @@ import { usePageTitle } from "../../lib/usePageTitle";
 import { jobsListQuery, MAX_PAGE } from "./api";
 import { ApplicationsTable } from "./ApplicationsTable";
 import { ApplicationsTableSkeleton } from "./ApplicationsTableSkeleton";
+import { useNotice } from "./notice";
 
 /** `?page=` as a page number; anything missing or invalid means page 1. */
 export function parsePage(value: string | null): number {
@@ -29,6 +31,7 @@ export function ApplicationsPage() {
   const [searchParams] = useSearchParams();
   const page = parsePage(searchParams.get("page"));
   const query = useQuery(jobsListQuery(page));
+  const [notice, dismissNotice] = useNotice();
 
   /** Keeps other URL parameters; page 1 is the plain URL. */
   const hrefForPage = (target: number) => {
@@ -116,6 +119,7 @@ export function ApplicationsPage() {
         </div>
         <AddApplicationLink />
       </div>
+      {notice && <Alert tone="success" title={notice} onDismiss={dismissNotice} />}
       {content}
     </div>
   );

@@ -32,3 +32,6 @@ export function makePage(jobs: Job[], page = 1, total = jobs.length, pageSize = 
 }
 
 export const listUrl = (page = 1) => `GET /api/jobs?page=${String(page)}&pageSize=20`;
+
+/** The fake-API key for one application: `jobUrl(id)`, `jobUrl(id, "PATCH")`. */
+export const jobUrl = (id: string, method = "GET") => `${method} /api/jobs/${id}`;

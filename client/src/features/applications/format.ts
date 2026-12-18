@@ -36,6 +36,13 @@ export function formatCalendarDate(isoDate: string): string {
   return dateFormat.format(new Date(`${isoDate}T00:00:00Z`));
 }
 
+const timestampFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
+
+/** A moment (createdAt, updatedAt), in the user's own time zone. */
+export function formatTimestamp(iso: string): string {
+  return timestampFormat.format(new Date(iso));
+}
+
 function formatMoney(amount: number, currency: string | null): string {
   if (!currency) return new Intl.NumberFormat("en-US").format(amount);
   return new Intl.NumberFormat("en-US", {

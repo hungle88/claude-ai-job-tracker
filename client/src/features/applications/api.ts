@@ -56,8 +56,35 @@ export type JobPage = z.infer<typeof jobPageSchema>;
 
 export const jobsKeys = {
   all: ["jobs"] as const,
+  lists: ["jobs", "list"] as const,
   list: (page: number) => ["jobs", "list", { page }] as const,
+  detail: (id: string) => ["jobs", "detail", id] as const,
 };
+
+const jobResponseSchema = z.object({ job: jobSchema });
+
+/** What the API accepts when creating: every writable field, null for "not set". */
+export interface JobInput {
+  company: string;
+  jobTitle: string;
+  location: string | null;
+  workArrangement: WorkArrangement | null;
+  jobUrl: string | null;
+  status: ApplicationStatus;
+  appliedDate: string | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string | null;
+  recruiterName: string | null;
+  recruiterEmail: string | null;
+  jobDescription: string | null;
+  notes: string | null;
+}
+
+/** A PATCH body: only the fields that changed. */
+export type JobChanges = Partial<JobInput>;
+
+const jobPath = (id: string) => `/jobs/${encodeURIComponent(id)}`;
 
 /** One page of the user's applications, most recently updated first. */
 export function jobsListQuery(page: number) {
@@ -70,4 +97,37 @@ export function jobsListQuery(page: number) {
     // Keep showing the current page while the next one loads, instead of a blank table.
     placeholderData: keepPreviousData,
   });
+}
+
+/** One application. A missing one, or another user's, is a 404 ApiError. */
+export function jobQuery(id: string) {
+  return queryOptions({
+    queryKey: jobsKeys.detail(id),
+    queryFn: async ({ signal }) => {
+      const { job } = await apiRequest(jobPath(id), { schema: jobResponseSchema, signal });
+      return job;
+    },
+  });
+}
+
+export async function createJob(input: JobInput): Promise<Job> {
+  const { job } = await apiRequest("/jobs", {
+    method: "POST",
+    body: input,
+    schema: jobResponseSchema,
+  });
+  return job;
+}
+
+export async function updateJob(id: string, changes: JobChanges): Promise<Job> {
+  const { job } = await apiRequest(jobPath(id), {
+    method: "PATCH",
+    body: changes,
+    schema: jobResponseSchema,
+  });
+  return job;
+}
+
+export function deleteJob(id: string): Promise<undefined> {
+  return apiRequest(jobPath(id), { method: "DELETE" });
 }
