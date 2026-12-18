@@ -1,0 +1,142 @@
+# CareerTrack AI
+
+Production SaaS for tracking job applications: auth, dashboard statistics, application CRUD with
+search/filter/sort/pagination, status management, recruiter contacts and notes, AI resume analysis
+and AI cover letter generation. Real users, real data. No demos, placeholders, learning exercises or
+tutorial tasks.
+
+**Roadmap:** 1 scaffold + CI (done) → 2 auth → 3 applications CRUD and list → 4 status, contacts,
+notes → 5 dashboard → 6 resumes and AI → 7 hardening and Playwright. Stop for review after each
+phase. Sections below describe the approved target design; check the code for what exists today.
+
+## Stack (approved)
+
+Exact versions are pinned in each `package.json`; that file is the source of truth.
+
+- **Runtime:** Node 24 (`.nvmrc`). Run `nvm use` first; the machine default Node 21 is too old.
+- **Language:** TypeScript 6.0, strict. Stay below 6.1 until typescript-eslint supports it.
+- **Client:** React 19, Vite 8, Tailwind CSS 4, React Router 8, TanStack Query 5, React Hook Form,
+  Zod 4.
+- **Server:** Express 5, Zod 4, pino, helmet, Prisma 7 stable with `@prisma/adapter-pg`,
+  PostgreSQL 17. Do not move to Prisma 8 (npm `latest` is a release candidate).
+- **AI:** `@anthropic-ai/sdk`, model `claude-opus-5-5`.
+- **Testing:** Vitest 5, React Testing Library, Supertest, Playwright. CI: GitHub Actions.
+- **Not used, by decision:** Redux, monorepo/workspace tooling, microservices, shared packages,
+  extra infrastructure beyond one Postgres.
+
+## Architecture
+
+- `client/` and `server/` are independent projects: own `package.json`, lockfile, tsconfig, lint
+  and tests. Nothing is shared; each keeps its own Zod schemas, and Supertest contract tests guard
+  against drift.
+- **Server:** `routes → controllers → services → Prisma`. One folder per feature in
+  `server/src/modules/<feature>/` (routes, controller, service, schemas). Cross-cutting code in
+  `src/middleware/`, `src/lib/`, `src/config/env.ts`. `createApp()` in `src/app.ts` is exported for
+  Supertest; `src/server.ts` only listens and shuts down.
+- **Client:** one folder per feature in `client/src/features/<feature>/` (components, hooks,
+  schemas, types). API calls go through `src/api/http.ts` (`apiRequest`, `ApiError`). Server state
+  lives in TanStack Query, list filters in URL search params, everything else in local React state.
+- **API:** base path `/api/v1`. In dev, Vite proxies `/api` to Express on port 4000 (same origin).
+  Every error is `{ error: { code, message, details? } }`, produced by `AppError` and the central
+  `errorHandler`. Lists return `{ data, meta: { page, pageSize, total, totalPages } }`, with
+  `pageSize` capped at 100 and `sortBy` limited to an allowlist.
+- **Auth:** server-side sessions. A random token goes in an httpOnly, Secure, SameSite=Lax cookie,
+  and only its SHA-256 hash is stored in `Session`. Passwords are hashed with argon2id. Requests that
+  change data need a JSON body and pass an Origin check.
+- **Data model:** `server/prisma/schema.prisma` is the source of truth. User, Session,
+  JobApplication (`ApplicationStatus`: WISHLIST, APPLIED, SCREENING, INTERVIEWING, OFFER, ACCEPTED,
+  REJECTED, WITHDRAWN), StatusChange, Contact, Note, Resume (plain text in v1), ResumeAnalysis,
+  CoverLetter. Change the schema only through a new migration (`npm run db:migrate`).
+
+## Commands
+
+Run in `client/` or `server/`:
+
+```bash
+npm install            # server: also runs `prisma generate`
+npm run dev
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Server only: `npm run db:migrate` (dev), `npm run db:deploy` (CI and prod), `npm run db:generate`.
+Local Postgres: `docker compose up -d` at the repo root, or your own install via `DATABASE_URL`.
+
+## Engineering standards
+
+- **Strict TypeScript.** No `any`, `@ts-ignore` or `@ts-expect-error`, and no unchecked `as` casts
+  of external data. A non-null `!` needs a comment saying why it is safe. Lint uses
+  typescript-eslint `strictTypeChecked`; keep it passing, and don't disable rules inline without a
+  reason in the comment.
+- **Keep the architecture simple.** Use the layers above and add no new ones. Add an abstraction
+  only when a second real use exists.
+- **Avoid unnecessary dependencies.** Prefer the platform and existing dependencies. Justify any
+  new dependency in the plan, pin it with `--save-exact`, and keep `npm audit` at 0
+  vulnerabilities.
+- **Follow existing conventions.** Match the naming, file layout, error handling and test style of
+  nearby code. Format with Prettier (`printWidth` 100).
+- **Do not modify unrelated functionality.** Keep diffs scoped to the task, and raise unrelated
+  problems you find instead of fixing them silently.
+- **Never expose credentials.** No secrets in code, tests, fixtures, logs, commits or the client
+  bundle. Config goes in `.env` (gitignored) and is listed in `.env.example` without real values.
+  The Anthropic key is used only by the server. The logger redacts cookies, authorization headers
+  and password fields; extend the redaction list when adding new sensitive fields.
+- **Validate external inputs.** Every request body, query and param is validated with Zod at the
+  route boundary, and env vars by `src/config/env.ts` at boot. AI output is validated against a Zod
+  schema before it is stored or returned. Client forms use React Hook Form with a Zod resolver. Cap
+  string lengths and payload sizes.
+- **Enforce authentication and resource ownership.** Every route except auth and health requires a
+  valid session. Every query on user data is scoped by `userId` in the service layer, never trusting
+  an ID from the client alone. A resource owned by another user returns **404**, not 403.
+- **Accessibility.** Use semantic HTML (real `button`, `a`, headings in order, landmarks). Every
+  form control has a visible label, and validation errors are linked with `aria-describedby`.
+  Everything works by keyboard, with a visible focus style. Async status and errors are announced
+  (`role="status"`/`aria-live`, `role="alert"`). Meet WCAG 2.2 AA contrast, and never use color as
+  the only signal. Modals trap focus and return it when closed.
+- **Tests for important functionality.**
+  - Server: Supertest for every endpoint, covering the success path, validation errors, 401
+    without a session, and 404 for another user's resource.
+  - Client: React Testing Library for forms, error states and key flows. Query by role or label.
+  - E2E: Playwright for the main user journeys.
+  - CI mocks the Anthropic SDK; never call the paid API in tests.
+  - No skipped, placeholder or snapshot-only tests.
+- **No placeholder functionality** in production flows: no TODO stubs, fake data or dead buttons.
+
+## AI features
+
+- Server-only, in `server/src/modules/ai/`, with model and effort configured in one place.
+- Resume analysis uses structured outputs (`client.messages.parse` + `zodOutputFormat`). Server-side
+  refusal fallbacks are on; always handle `stop_reason: "refusal"`.
+- Resume and job-description text is untrusted data. It goes only in the user message, delimited,
+  and the system prompt tells Claude to treat it as data, not instructions.
+- Cost controls: per-user daily quota (20 requests), rate limiting, input size caps (tell the user;
+  never truncate silently), and token usage stored with every result.
+
+## Workflow
+
+1. Inspect the existing code and docs before changing anything.
+2. Propose a plan covering requirements, affected files, dependencies, risks, edge cases and
+   tradeoffs. **Wait for approval before modifying files.**
+3. Implement in small increments, with tests.
+4. Run `format:check`, lint, typecheck, tests and build in every affected project, then review
+   `git diff`.
+5. Report actual results. Never claim a check passed without running it; if one could not run, say
+   so and name the blocker.
+
+Every response uses these sections: Implementation plan, Affected files, Engineering decisions,
+Implementation summary, Verification results, Remaining risks, Recommended next action.
+
+Never run destructive database operations, push, deploy, or make paid API calls without explicit
+approval.
+
+## Gotchas
+
+- In Vitest, a hook such as `beforeEach(() => mock.mockReset())` returns the mock, and Vitest runs a
+  returned function as a teardown. Use a block body: `beforeEach(() => { mock.mockReset(); })`.
+- Prisma 7 does not load `.env` itself; `prisma.config.ts` calls `process.loadEnvFile()`.
+- The Prisma client is generated into `server/src/generated/` (gitignored, ESM, `.js` import
+  extensions) and imported from `../generated/prisma/client.js`.
+- Express 5 forwards rejected async handlers to the error handler, so no async wrapper is needed.
