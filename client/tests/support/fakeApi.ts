@@ -26,7 +26,13 @@ export const testUser = {
   createdAt: "2026-12-01T00:00:00.000Z",
 };
 
-export const signedIn = { "GET /api/auth/me": () => json(200, { user: testUser }) };
+export const emptyJobsPage = { data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } };
+
+/** Signed in, with no applications (pages that load data get a valid, empty answer). */
+export const signedIn = {
+  "GET /api/auth/me": () => json(200, { user: testUser }),
+  "GET /api/jobs?page=1&pageSize=20": () => json(200, emptyJobsPage),
+};
 export const signedOut = {
   "GET /api/auth/me": () => apiError(401, "UNAUTHORIZED", "Authentication required"),
 };

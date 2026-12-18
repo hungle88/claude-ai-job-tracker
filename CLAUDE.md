@@ -75,6 +75,14 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
     accent, control borders `slate-500` (3:1 contrast), no animation beyond the spinner.
   - Layout: desktop sidebar from 1024 px (`lg`), mobile drawer below; the account menu is a
     disclosure button, not an ARIA `menu`.
+  - Lists (`features/applications/`): query keys from `jobsKeys`, `placeholderData:
+keepPreviousData` between pages, page number in `?page=` (invalid → 1). Every list handles
+    loading (skeleton plus one `role="status"` message), empty, past-the-end and error-with-retry
+    states. Tables use a `caption`, `th scope`, a row header for the record name, a focusable
+    scroll region and links named after the record ("Edit Acme, Engineer"). Calendar dates are
+    formatted in UTC (`formatCalendarDate`) so they never shift a day.
+  - Tests: `tests/support/fakeApi.ts` (`signedIn` includes an empty jobs page) and
+    `tests/support/jobs.ts` (`makeJob`, `makePage`, `listUrl`).
 - **API:** everything under `/api`, unversioned (one SPA ships with its API): `/api/health`,
   `/api/health/ready`, `/api/auth/*`, `/api/jobs`. In dev, Vite proxies `/api`
   to `API_PROXY_TARGET` (default `http://localhost:4000`, same origin). Every error is
