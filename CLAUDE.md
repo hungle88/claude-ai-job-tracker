@@ -45,10 +45,18 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
 - **Auth:** server-side sessions. A random token goes in an httpOnly, Secure, SameSite=Lax cookie,
   and only its SHA-256 hash is stored in `Session`. Passwords are hashed with argon2id. Requests that
   change data need a JSON body and pass an Origin check.
-- **Data model:** `server/prisma/schema.prisma` is the source of truth. User, Session,
-  JobApplication (`ApplicationStatus`: WISHLIST, APPLIED, SCREENING, INTERVIEWING, OFFER, ACCEPTED,
-  REJECTED, WITHDRAWN), StatusChange, Contact, Note, Resume (plain text in v1), ResumeAnalysis,
-  CoverLetter. Change the schema only through a new migration (`npm run db:migrate`).
+- **Data model:** `server/prisma/schema.prisma` is the source of truth. Three models: User,
+  Session (the persistent session store), JobApplication (recruiter name/email and notes are
+  columns; `ApplicationStatus`: WISHLIST, APPLIED, SCREENING, INTERVIEWING, OFFER, ACCEPTED,
+  REJECTED, WITHDRAWN; `WorkArrangement`: ONSITE, HYBRID, REMOTE). Users own applications and
+  sessions, deleted with the user. CHECK constraints (lowercase email, non-blank names, salary
+  range, currency format, token-hash format) live in migration SQL because Prisma can't express
+  them; keep them when editing. Later phases add their own tables (resumes and AI results in phase
+  6). Change the schema only through a new migration (`npm run db:migrate`); never edit an applied
+  migration.
+- **Databases:** `careertrack` (development) and `careertrack_test` (tests only, via `.env.test`).
+  Never reset, drop or truncate a non-test database without explicit approval. Test helpers refuse
+  any database whose name doesn't end with `_test`.
 
 ## Commands
 
@@ -64,8 +72,10 @@ npm test
 npm run build
 ```
 
-Server only: `npm run db:migrate` (dev), `npm run db:deploy` (CI and prod), `npm run db:generate`.
-Local Postgres: `docker compose up -d` at the repo root, or your own install via `DATABASE_URL`.
+Server only: `npm run test:db` (database tests against `careertrack_test`), `npm run db:migrate`
+(dev), `npm run db:deploy` (CI and prod), `npm run db:status`, `npm run db:seed` (fictional
+`demo@example.com` data; needs `SEED_DEMO_PASSWORD`), `npm run db:generate`. Local Postgres:
+`docker compose up -d` at the repo root (creates both databases), or your own install.
 
 ## Engineering standards
 
@@ -100,7 +110,8 @@ Local Postgres: `docker compose up -d` at the repo root, or your own install via
   the only signal. Modals trap focus and return it when closed.
 - **Tests for important functionality.**
   - Server: Supertest for every endpoint, covering the success path, validation errors, 401
-    without a session, and 404 for another user's resource.
+    without a session, and 404 for another user's resource. Database behaviour (constraints,
+    cascades, ownership queries) is tested in `tests/db/` against the test database.
   - Client: React Testing Library for forms, error states and key flows. Query by role or label.
   - E2E: Playwright for the main user journeys.
   - CI mocks the Anthropic SDK; never call the paid API in tests.

@@ -1,3 +1,6 @@
+// Source of truth for the data model. Change it only through a new migration (`npm run db:migrate`).
+// CHECK constraints are not expressible here; they live in the migration SQL (see the init migration).
+
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -20,7 +23,7 @@ enum ApplicationStatus {
   WITHDRAWN
 }
 
-enum WorkMode {
+enum WorkArrangement {
   ONSITE
   HYBRID
   REMOTE
@@ -28,158 +31,59 @@ enum WorkMode {
 
 model User {
   id           String   @id @default(cuid())
-  email        String   @unique
+  name         String   @db.VarChar(100)
+  /// Always stored lowercase (enforced by a CHECK constraint).
+  email        String   @unique @db.VarChar(254)
   passwordHash String
-  name         String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  sessions       Session[]
-  applications   JobApplication[]
-  resumes        Resume[]
-  resumeAnalyses ResumeAnalysis[]
-  coverLetters   CoverLetter[]
+  applications JobApplication[]
+  sessions     Session[]
 }
 
+model JobApplication {
+  id              String            @id @default(cuid())
+  userId          String
+  company         String            @db.VarChar(200)
+  jobTitle        String            @db.VarChar(200)
+  location        String?           @db.VarChar(200)
+  workArrangement WorkArrangement?
+  /// Whole currency units per year. 0 <= salaryMin <= salaryMax when both are set.
+  salaryMin       Int?
+  salaryMax       Int?
+  /// ISO 4217 code, e.g. USD.
+  salaryCurrency  String?           @db.Char(3)
+  jobUrl          String?           @db.VarChar(2048)
+  jobDescription  String?
+  status          ApplicationStatus @default(WISHLIST)
+  appliedDate     DateTime?         @db.Date
+  recruiterName   String?           @db.VarChar(200)
+  recruiterEmail  String?           @db.VarChar(254)
+  notes           String?
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, updatedAt])
+  @@index([userId, appliedDate])
+}
+
+/// Persistent session store. Only a SHA-256 hash of the cookie token is stored.
 model Session {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique
-  userId    String
-  expiresAt DateTime
-  userAgent String?
-  ip        String?
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique @db.Char(64)
+  userId     String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  lastUsedAt DateTime @default(now()) @db.Timestamptz(3)
+  userAgent  String?  @db.VarChar(512)
+  ip         String?  @db.VarChar(45)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
-}
-
-model JobApplication {
-  id             String            @id @default(cuid())
-  userId         String
-  company        String
-  position       String
-  location       String?
-  workMode       WorkMode?
-  jobUrl         String?
-  jobDescription String?
-  salaryMin      Int?
-  salaryMax      Int?
-  currency       String?           @db.Char(3)
-  status         ApplicationStatus @default(WISHLIST)
-  source         String?
-  appliedAt      DateTime?
-  nextFollowUpAt DateTime?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-
-  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  statusChanges StatusChange[]
-  contacts      Contact[]
-  notes         Note[]
-  analyses      ResumeAnalysis[]
-  coverLetters  CoverLetter[]
-
-  @@index([userId, status])
-  @@index([userId, updatedAt])
-  @@index([userId, appliedAt])
-  @@index([userId, nextFollowUpAt])
-}
-
-model StatusChange {
-  id            String             @id @default(cuid())
-  applicationId String
-  fromStatus    ApplicationStatus?
-  toStatus      ApplicationStatus
-  changedAt     DateTime           @default(now())
-
-  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-
-  @@index([applicationId, changedAt])
-}
-
-model Contact {
-  id            String   @id @default(cuid())
-  applicationId String
-  name          String
-  role          String?
-  email         String?
-  phone         String?
-  linkedinUrl   String?
-  notes         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-
-  @@index([applicationId])
-}
-
-model Note {
-  id            String   @id @default(cuid())
-  applicationId String
-  content       String
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-
-  @@index([applicationId, createdAt])
-}
-
-model Resume {
-  id        String   @id @default(cuid())
-  userId    String
-  title     String
-  content   String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  analyses     ResumeAnalysis[]
-  coverLetters CoverLetter[]
-
-  @@index([userId, updatedAt])
-}
-
-model ResumeAnalysis {
-  id            String   @id @default(cuid())
-  userId        String
-  resumeId      String
-  applicationId String?
-  result        Json
-  model         String
-  inputTokens   Int
-  outputTokens  Int
-  createdAt     DateTime @default(now())
-
-  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  resume      Resume          @relation(fields: [resumeId], references: [id], onDelete: Cascade)
-  application JobApplication? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
-
-  @@index([userId, createdAt])
-  @@index([resumeId, createdAt])
-}
-
-model CoverLetter {
-  id            String   @id @default(cuid())
-  userId        String
-  applicationId String
-  resumeId      String?
-  tone          String
-  content       String
-  model         String
-  inputTokens   Int
-  outputTokens  Int
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  resume      Resume?        @relation(fields: [resumeId], references: [id], onDelete: SetNull)
-
-  @@index([userId, createdAt])
-  @@index([applicationId, createdAt])
 }

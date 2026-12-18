@@ -20,5 +20,13 @@
     "rootDir": ".",
     "sourceMap": true
   },
-  "include": ["src", "tests", "prisma.config.ts", "vitest.config.ts", "eslint.config.js"]
+  "include": [
+    "src",
+    "tests",
+    "prisma",
+    "prisma.config.ts",
+    "vitest.config.ts",
+    "vitest.db.config.ts",
+    "eslint.config.js"
+  ]
 }

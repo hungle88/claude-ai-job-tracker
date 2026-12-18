@@ -1,4 +1,4 @@
-# Local development database only. Not used in production.
+# Local development and test databases (careertrack, careertrack_test). Not used in production.
 services:
   postgres:
     image: postgres:17-alpine
@@ -10,6 +10,7 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/postgres-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U careertrack"]
       interval: 5s

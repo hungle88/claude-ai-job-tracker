@@ -1,29 +1,42 @@
 # CareerTrack AI
 
-Track job applications, manage recruiter contacts and notes, and use Claude to analyse resumes
+Track job applications with recruiter details and notes, and use Claude to analyse resumes
 and draft cover letters.
 
 The repository has two independent projects:
 
-| Folder    | Stack                                                                      |
-| --------- | -------------------------------------------------------------------------- |
-| `client/` | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query        |
-| `server/` | Express 5, TypeScript, PostgreSQL, Prisma 7 (and the Anthropic SDK, later) |
+| Folder    | Stack                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------- |
+| `client/` | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, React Hook Form, Zod |
+| `server/` | Express 5, TypeScript, PostgreSQL, Prisma 7 (and the Anthropic SDK, later)                |
 
 ## Prerequisites
 
 - Node.js 24 (`nvm use` reads `.nvmrc`)
-- PostgreSQL 17, either your own install or `docker compose up -d` (uses `docker-compose.yml`)
+- PostgreSQL 17 with two databases: `careertrack` (development) and `careertrack_test` (tests).
+  - Docker: `docker compose up -d` creates both (role `careertrack`, password `careertrack`).
+  - Your own install: create a `careertrack` role and both databases, e.g.
+    `createuser -P careertrack && createdb -O careertrack careertrack && createdb -O careertrack careertrack_test`.
 
 ## Server
 
 ```bash
 cd server
-cp .env.example .env        # adjust DATABASE_URL if you are not using docker-compose
+cp .env.example .env        # adjust DATABASE_URL if needed; set SEED_DEMO_PASSWORD to seed
+cp .env.test.example .env.test
 npm install                 # also generates the Prisma client
-npm run db:migrate          # applies migrations to your local database
+npm run db:migrate          # applies migrations to the development database
+npm run db:seed             # optional: fictional demo@example.com account with 12 applications
 npm run dev                 # http://localhost:4000
 ```
+
+Database commands: `db:migrate` (create/apply migrations in development), `db:deploy` (apply only;
+CI and production), `db:status`, `db:seed`. None of them reset a database. Never run
+`prisma migrate reset` against a database you care about.
+
+Tests: `npm test` needs no database. `npm run test:db` runs against the separate test database from
+`.env.test`; it applies migrations, then empties its tables between tests, and refuses to run unless
+the database name ends with `_test`.
 
 Health checks (unversioned): `GET /api/health` (process up) and `GET /api/health/ready`
 (database reachable). Business endpoints live under `/api/v1`.
@@ -47,5 +60,6 @@ npm test
 npm run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks for both projects and applies the Prisma
-migrations to a fresh PostgreSQL service container.
+CI (`.github/workflows/ci.yml`) runs the same checks for both projects, applies the Prisma
+migrations to a fresh PostgreSQL service container, runs the database tests, and runs the seed
+twice.
