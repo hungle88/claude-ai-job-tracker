@@ -643,3 +643,26 @@ Do not introduce unnecessary features or redesign working functionality.
 
 Do not claim production readiness while important checks remain unverified.
 ```
+## 22. Production release preparation
+
+```text
+Prepare CareerTrack AI for an initial private production release.
+
+Create production build and startup scripts.
+
+Configure the Express server to serve the compiled React application where practical so the frontend and backend can use the same origin.
+
+Document deployment using a suitable application hosting provider and managed PostgreSQL.
+
+Configure production environment variables, HTTPS, secure cookies, database migrations, health checks, backups and basic error monitoring.
+
+Create a professional README containing project features, architecture, prerequisites, installation, environment configuration, database setup, testing, deployment and known limitations.
+
+Verify the production build and execute available smoke tests.
+
+Do not create paid resources or deploy without approval.
+
+Identify additional requirements before opening registration to the general public.
+```
+
+**Reply:** “approve”
