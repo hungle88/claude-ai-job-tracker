@@ -9,7 +9,15 @@ export type ErrorCode =
   | "UNSUPPORTED_MEDIA_TYPE"
   | "SERVICE_UNAVAILABLE"
   | "UPSTREAM_ERROR"
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  // AI features (src/modules/ai)
+  | "AI_UNAVAILABLE"
+  | "AI_TIMEOUT"
+  | "AI_ERROR"
+  | "AI_QUOTA_EXCEEDED"
+  | "AI_BUSY"
+  | "AI_REFUSED"
+  | "AI_INCOMPLETE";
 
 export class AppError extends Error {
   constructor(

@@ -17,6 +17,12 @@ export default defineConfig({
     globalSetup: ["tests/db/globalSetup.ts"],
     // One shared database: run files one at a time so truncation can't race.
     fileParallelism: false,
-    env: { NODE_ENV: "test", DATABASE_URL: databaseUrl },
+    // Never a real key in tests: AI calls go through a fake provider, never the paid API.
+    env: {
+      NODE_ENV: "test",
+      DATABASE_URL: databaseUrl,
+      ANTHROPIC_API_KEY: "",
+      ANTHROPIC_AUTH_TOKEN: "",
+    },
   },
 });

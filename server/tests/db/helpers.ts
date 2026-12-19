@@ -5,7 +5,7 @@ import { assertTestDatabaseUrl } from "../../src/lib/testDatabase.js";
 export async function truncateAll(): Promise<void> {
   assertTestDatabaseUrl(process.env.DATABASE_URL);
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "Session", "JobApplication", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "AiRequest", "Session", "JobApplication", "User" RESTART IDENTITY CASCADE',
   );
 }
 

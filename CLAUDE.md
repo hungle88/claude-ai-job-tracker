@@ -143,14 +143,15 @@ Exact versions are pinned in each `package.json`; that file is the source of tru
   recent = the 5 newest by `createdAt`, then `id`. Total and active are derived from the same
   `groupBy` as byStatus so they always agree. The service takes `now` so tests can fix the date.
   The client sends the browser's zone, and job mutations invalidate `dashboardKeys.all`.
-- **Data model:** `server/prisma/schema.prisma` is the source of truth. Three models: User,
-  Session (the persistent session store), JobApplication (recruiter name/email and notes are
+- **Data model:** `server/prisma/schema.prisma` is the source of truth. Four models: User,
+  Session (the persistent session store), AiRequest (one row per AI request: feature, status,
+  model, token usage; counted by the daily limit), JobApplication (recruiter name/email and notes are
   columns; `ApplicationStatus`: SAVED, APPLIED, SCREENING, INTERVIEW, OFFER, REJECTED,
-  WITHDRAWN, default SAVED; `WorkArrangement`: ONSITE, HYBRID, REMOTE). Users own applications
-  and sessions, deleted with the user. CHECK constraints (lowercase email, non-blank names, salary
-  range, currency format, token-hash format) live in migration SQL because Prisma can't express
-  them; keep them when editing. Later phases add their own tables (resumes and AI results in phase
-  6). Change the schema only through a new migration (`npm run db:migrate`); never edit an applied
+  WITHDRAWN, default SAVED; `WorkArrangement`: ONSITE, HYBRID, REMOTE). Users own applications,
+  sessions and AI requests, deleted with the user. CHECK constraints (lowercase email, non-blank
+  names, salary range, currency format, token-hash format, non-negative token counts, AI
+  `completedAt` set exactly when not PENDING) live in migration SQL because Prisma can't express
+  them; keep them when editing. Later phases add their own tables (resumes and AI results in phase 6). Change the schema only through a new migration (`npm run db:migrate`); never edit an applied
   migration.
 - **Databases:** `careertrack` (development) and `careertrack_test` (tests only, via `.env.test`).
   Never reset, drop or truncate a non-test database without explicit approval. Test helpers refuse
@@ -219,13 +220,30 @@ Server only: `npm run test:db` (database tests against `careertrack_test`), `npm
 
 ## AI features
 
-- Server-only, in `server/src/modules/ai/`, with model and effort configured in one place.
-- Resume analysis uses structured outputs (`client.messages.parse` + `zodOutputFormat`). Server-side
-  refusal fallbacks are on; always handle `stop_reason: "refusal"`.
-- Resume and job-description text is untrusted data. It goes only in the user message, delimited,
-  and the system prompt tells Claude to treat it as data, not instructions.
-- Cost controls: per-user daily quota (20 requests), rate limiting, input size caps (tell the user;
-  never truncate silently), and token usage stored with every result.
+- Server-only, in `server/src/modules/ai/`. Settings in `.env`: `ANTHROPIC_API_KEY` (empty = AI
+  off: `/api/ai/status` reports `available: false` and AI requests get 503 `AI_UNAVAILABLE`),
+  `ANTHROPIC_MODEL` (default `claude-opus-5-5`), `AI_MAX_OUTPUT_TOKENS` (thinking included),
+  `AI_TIMEOUT_MS`, `AI_DAILY_REQUEST_LIMIT` (20), `AI_MAX_INPUT_CHARS`. Effort (`medium`), retries
+  (1) and the server-side refusal fallback (`fallbacks: "default"`, beta
+  `server-side-fallback-2026-07-01`) are constants in `anthropic.provider.ts`.
+- Features call `AiService.run({ userId, feature, system, inputs, maxOutputTokens? })`, never the
+  SDK. It checks availability and input size (400 naming the sizes; never truncates), allows one
+  request at a time per user (429 `AI_BUSY`), reserves the daily limit (insert a PENDING
+  `AiRequest`, then count; 429 `AI_QUOTA_EXCEEDED` with `resetsAt`), calls the provider, and
+  records outcome and tokens. The limit counts requests that reached the model (not FAILED, or
+  with tokens) in a rolling 24 hours. Outcomes: refusal → 422 `AI_REFUSED`; cut off → 502
+  `AI_INCOMPLETE`; timeout → 504 `AI_TIMEOUT`; busy or down → 503 `AI_UNAVAILABLE`; our key,
+  billing, model or request → 502 `AI_ERROR` (logged as an error). Provider text never reaches
+  clients; logs carry only status, error type and Anthropic request id.
+- `AiProvider` (`ai.provider.ts`) is the seam: tests pass a fake provider to `createAiService`, or
+  a fake `MessagesApi` to `createAnthropicProvider`, and `createApp({ aiService })`. Test configs
+  force an empty key; never call the paid API in tests or without approval.
+- The SDK client is created only with an explicit key, so it never falls back to
+  `ANTHROPIC_AUTH_TOKEN` or a developer's `ant auth login` profile.
+- Resume and job-description text is untrusted data. It goes only in the user message, each part in
+  its own tag (`AiInput.tag`), and `UNTRUSTED_INPUT_RULE` is appended to every system prompt.
+- Resume analysis will add structured outputs (`messages.parse` + `zodOutputFormat`) to the
+  provider in phase 6; AI output is validated against a Zod schema before it is stored or returned.
 
 ## Workflow
 
@@ -255,3 +273,11 @@ approval.
 - With the pg driver adapter, `prisma.$connect()` succeeds even when the database is down (it
   connects lazily), and an unreachable database surfaces as `PrismaClientKnownRequestError` with a
   socket code such as `ECONNREFUSED`, not `P1001`. Use `checkDatabase()` to test reachability.
+- `npm run db:migrate` can't create its shadow database (the `careertrack` role lacks CREATEDB).
+  Write the SQL with `npx prisma migrate diff --from-config-datasource --to-schema
+prisma/schema.prisma --script` against an up-to-date dev database, add CHECKs by hand, save it
+  as `prisma/migrations/<timestamp>_<name>/migration.sql`, then `npm run db:deploy`.
+- Give Prisma filter objects built outside the call an explicit type (`Prisma.XWhereInput`).
+  Inferring them made type-aware lint take minutes per file.
+- `error instanceof Anthropic.APIError` narrows to `APIError<any, ...>`, which lint flags as
+  unsafe; narrow with a type guard (`error is Anthropic.APIError`) instead.

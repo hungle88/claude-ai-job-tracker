@@ -28,6 +28,20 @@ enum WorkArrangement {
   REMOTE
 }
 
+enum AiFeature {
+  RESUME_ANALYSIS
+  COVER_LETTER
+}
+
+/// PENDING: sent and not finished. SUCCEEDED, REFUSED: the model answered (both count toward the
+/// daily limit). FAILED: no answer (timeout, outage); does not count.
+enum AiRequestStatus {
+  PENDING
+  SUCCEEDED
+  REFUSED
+  FAILED
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String   @db.VarChar(100)
@@ -39,6 +53,7 @@ model User {
 
   applications JobApplication[]
   sessions     Session[]
+  aiRequests   AiRequest[]
 }
 
 model JobApplication {
@@ -86,4 +101,23 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+/// One AI request: the per-user daily limit counts these, and each stores its token usage.
+model AiRequest {
+  id           String          @id @default(cuid())
+  userId       String
+  feature      AiFeature
+  status       AiRequestStatus @default(PENDING)
+  model        String          @db.VarChar(100)
+  inputTokens  Int?
+  outputTokens Int?
+  /// Our error code when FAILED or REFUSED (never the provider's message).
+  errorCode    String?         @db.VarChar(50)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  completedAt  DateTime?       @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

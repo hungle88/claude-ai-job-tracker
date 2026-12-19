@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+/** An empty value (`KEY=` in .env) means "use the default". */
+function unsetIfEmpty<T extends z.ZodType>(schema: T) {
+  return z.preprocess((v) => (v === "" ? undefined : v), schema);
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -19,6 +24,29 @@ const envSchema = z.object({
     )
     .pipe(z.array(z.url())),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+
+  // AI (server-only). Without a key, AI features report themselves unavailable.
+  ANTHROPIC_API_KEY: z
+    .string()
+    .trim()
+    .default("")
+    .transform((v) => (v === "" ? null : v)),
+  ANTHROPIC_MODEL: unsetIfEmpty(
+    z
+      .string()
+      .regex(
+        /^claude-[a-z0-9.-]+$/,
+        "ANTHROPIC_MODEL must be a Claude model id such as claude-opus-5-5",
+      )
+      .default("claude-opus-5-5"),
+  ),
+  /** The most output tokens any AI request may use (thinking included). */
+  AI_MAX_OUTPUT_TOKENS: unsetIfEmpty(z.coerce.number().int().min(256).max(32_000).default(4096)),
+  AI_TIMEOUT_MS: unsetIfEmpty(z.coerce.number().int().min(5_000).max(300_000).default(60_000)),
+  /** AI requests each user may make in any 24 hours. */
+  AI_DAILY_REQUEST_LIMIT: unsetIfEmpty(z.coerce.number().int().min(1).max(1_000).default(20)),
+  /** Characters of user text (all inputs of one request together). */
+  AI_MAX_INPUT_CHARS: unsetIfEmpty(z.coerce.number().int().min(1_000).max(200_000).default(50_000)),
 });
 
 export type Env = z.infer<typeof envSchema>;
