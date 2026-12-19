@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { AiProviderError } from "./ai.provider.js";
 import type { AiGenerateRequest, AiOutcome, AiProvider, AiResult } from "./ai.provider.js";
 
@@ -7,7 +8,7 @@ import type { AiGenerateRequest, AiOutcome, AiProvider, AiResult } from "./ai.pr
 export const AI_EFFORT = "medium";
 /** On a safety decline, the API retries on Anthropic's recommended fallback model in one call. */
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
-/** One retry for 429, 5xx and network errors; each attempt has the full timeout. */
+/** One retry for 429, 5xx and network errors. Both attempts together stay within the timeout. */
 export const MAX_RETRIES = 1;
 
 type CreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
@@ -41,8 +42,11 @@ function isApiError(error: unknown): error is Anthropic.APIError {
 }
 
 /** Classifies SDK errors by their typed classes, never by message text. */
-function toProviderError(error: unknown): unknown {
-  if (error instanceof Anthropic.APIUserAbortError) return error; // the caller cancelled
+function toProviderError(error: unknown, deadline: AbortSignal): unknown {
+  if (error instanceof Anthropic.APIUserAbortError) {
+    // Our overall deadline passed, or the caller cancelled (passed through unchanged).
+    return deadline.aborted ? new AiProviderError("timeout") : error;
+  }
   if (error instanceof Anthropic.APIConnectionTimeoutError) return new AiProviderError("timeout");
   if (error instanceof Anthropic.APIConnectionError) return new AiProviderError("unavailable");
   if (!isApiError(error)) return error;
@@ -81,6 +85,13 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
   return {
     model: options.model,
     async generate(request: AiGenerateRequest): Promise<AiResult> {
+      // One deadline for the whole call: the retry gets only what is left of the timeout.
+      const deadline = AbortSignal.timeout(options.timeoutMs);
+      const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
+      // Limits such as maxLength become descriptions in the schema sent; the service enforces them.
+      const format = request.outputSchema
+        ? { type: "json_schema" as const, schema: betaZodOutputFormat(request.outputSchema).schema }
+        : undefined;
       let response: BetaMessage;
       try {
         response = await messages.create(
@@ -89,14 +100,14 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
             max_tokens: request.maxOutputTokens,
             system: request.system,
             messages: [{ role: "user", content: request.input }],
-            output_config: { effort: AI_EFFORT },
+            output_config: format ? { effort: AI_EFFORT, format } : { effort: AI_EFFORT },
             betas: [FALLBACK_BETA],
             fallbacks: "default",
           },
-          { signal: request.signal, timeout: options.timeoutMs },
+          { signal, timeout: options.timeoutMs },
         );
       } catch (error) {
-        throw toProviderError(error);
+        throw toProviderError(error, deadline);
       }
       // Check why it stopped before reading the content.
       const outcome = outcomeOf(response.stop_reason);

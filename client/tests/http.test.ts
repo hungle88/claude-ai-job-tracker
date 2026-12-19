@@ -156,6 +156,14 @@ describe("errorMessage", () => {
     [new ApiError(418, "UNKNOWN_ERROR", "Request failed (418)"), /^Something went wrong/],
     [new ApiError(429, "RATE_LIMITED", "Too many attempts."), /^Too many attempts\.$/],
     [new ApiError(401, "UNAUTHORIZED", "Invalid email or password"), /^Invalid email/],
+    [
+      new ApiError(504, "AI_TIMEOUT", "The AI service took too long to respond."),
+      /^The AI service took/,
+    ],
+    [
+      new ApiError(502, "AI_INVALID_OUTPUT", "The AI returned an unusable answer."),
+      /^The AI returned/,
+    ],
     [new Error("internal detail"), /^Something went wrong/],
     ["a string", /^Something went wrong/],
   ])("gives a safe message for %o", (error, expected) => {

@@ -41,8 +41,12 @@ const envSchema = z.object({
       .default("claude-opus-5-5"),
   ),
   /** The most output tokens any AI request may use (thinking included). */
-  AI_MAX_OUTPUT_TOKENS: unsetIfEmpty(z.coerce.number().int().min(256).max(32_000).default(4096)),
-  AI_TIMEOUT_MS: unsetIfEmpty(z.coerce.number().int().min(5_000).max(300_000).default(60_000)),
+  AI_MAX_OUTPUT_TOKENS: unsetIfEmpty(z.coerce.number().int().min(256).max(20_000).default(8000)),
+  /**
+   * The whole AI call, retry included. At most 120 s: the browser waits 135 s for an AI
+   * response, so the server always answers first.
+   */
+  AI_TIMEOUT_MS: unsetIfEmpty(z.coerce.number().int().min(5_000).max(120_000).default(120_000)),
   /** AI requests each user may make in any 24 hours. */
   AI_DAILY_REQUEST_LIMIT: unsetIfEmpty(z.coerce.number().int().min(1).max(1_000).default(20)),
   /** Characters of user text (all inputs of one request together). */

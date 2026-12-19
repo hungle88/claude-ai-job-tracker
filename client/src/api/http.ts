@@ -144,6 +144,9 @@ export function errorMessage(error: unknown): string {
   if (error.code === "INVALID_RESPONSE") {
     return "Received an unexpected response from the server. Please try again.";
   }
+  // AI errors (502 AI_INVALID_OUTPUT, 503 AI_UNAVAILABLE, 504 AI_TIMEOUT, ...) are written for
+  // users and say what happened better than a generic server error.
+  if (error.code.startsWith("AI_")) return error.message;
   if (error.status >= 500) return "Something went wrong on our side. Please try again shortly.";
   if (error.code === "UNKNOWN_ERROR") return "Something went wrong. Please try again.";
   // 4xx messages from the API are written for users and never contain internal details.

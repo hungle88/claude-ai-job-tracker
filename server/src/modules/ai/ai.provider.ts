@@ -1,3 +1,5 @@
+import type { z } from "zod";
+
 /** Tokens one request used, as reported by the provider. */
 export interface AiUsage {
   inputTokens: number;
@@ -10,6 +12,8 @@ export interface AiGenerateRequest {
   /** The user message: the user's text, already delimited by the service. */
   input: string;
   maxOutputTokens: number;
+  /** Asks for JSON in this shape. The service still validates the reply itself. */
+  outputSchema?: z.ZodType;
   signal?: AbortSignal;
 }
 

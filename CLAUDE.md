@@ -223,11 +223,16 @@ Server only: `npm run test:db` (database tests against `careertrack_test`), `npm
 - Server-only, in `server/src/modules/ai/`. Settings in `.env`: `ANTHROPIC_API_KEY` (empty = AI
   off: `/api/ai/status` reports `available: false` and AI requests get 503 `AI_UNAVAILABLE`),
   `ANTHROPIC_MODEL` (default `claude-opus-5-5`), `AI_MAX_OUTPUT_TOKENS` (thinking included),
-  `AI_TIMEOUT_MS`, `AI_DAILY_REQUEST_LIMIT` (20), `AI_MAX_INPUT_CHARS`. Effort (`medium`), retries
+  `AI_TIMEOUT_MS` (whole call, retry included; at most 120 s because the browser waits 135 s,
+  `AI_REQUEST_TIMEOUT_MS`), `AI_DAILY_REQUEST_LIMIT` (20), `AI_MAX_INPUT_CHARS`. Effort (`medium`), retries
   (1) and the server-side refusal fallback (`fallbacks: "default"`, beta
   `server-side-fallback-2026-07-01`) are constants in `anthropic.provider.ts`.
-- Features call `AiService.run({ userId, feature, system, inputs, maxOutputTokens? })`, never the
-  SDK. It checks availability and input size (400 naming the sizes; never truncates), allows one
+- Features call `AiService.run({ userId, feature, system, inputs, maxOutputTokens?, signal? })`
+  for text, or `runStructured(request, zodSchema)` for JSON, never the SDK. Structured requests
+  send the schema as `output_config.format` (`betaZodOutputFormat`, which turns limits such as
+  `max` into descriptions), and the service validates the reply with the same schema: invalid →
+  502 `AI_INVALID_OUTPUT` (FAILED, counted, logged with issue paths only). Controllers pass a
+  signal that aborts when the client disconnects (`AI_CANCELLED`, 499). It checks availability and input size (400 naming the sizes; never truncates), allows one
   request at a time per user (429 `AI_BUSY`), reserves the daily limit (insert a PENDING
   `AiRequest`, then count; 429 `AI_QUOTA_EXCEEDED` with `resetsAt`), calls the provider, and
   records outcome and tokens. The limit counts requests that reached the model (not FAILED, or
@@ -242,8 +247,19 @@ Server only: `npm run test:db` (database tests against `careertrack_test`), `npm
   `ANTHROPIC_AUTH_TOKEN` or a developer's `ant auth login` profile.
 - Resume and job-description text is untrusted data. It goes only in the user message, each part in
   its own tag (`AiInput.tag`), and `UNTRUSTED_INPUT_RULE` is appended to every system prompt.
-- Resume analysis will add structured outputs (`messages.parse` + `zodOutputFormat`) to the
-  provider in phase 6; AI output is validated against a Zod schema before it is stored or returned.
+- **Job analysis** (`POST /api/ai/analyze-job`, `jobAnalysis.*`): `{ resumeText, jobDescription }`
+  (each 50–50,000 characters) → `{ analysis }` with summary, matchingSkills and strengths (each
+  with a word-for-word `evidence` quote), missingSkills (`missing` | `unverified`),
+  experienceGaps and recommendations. Nothing is stored but the `AiRequest` row. `verifyEvidence`
+  checks every quote against the resume (case, whitespace, quote marks and `…` ignored): an
+  unproven match becomes unverified, an unproven strength is dropped. Never trust the model's
+  claims about the candidate.
+- Client (`features/ai/`): the page reads `GET /api/ai/status` (off → an honest notice, no form)
+  and always says the text goes to Anthropic. `findSensitive` spots emails, phone numbers,
+  ID-like numbers and dates of birth; if any are found, a `ConfirmDialog` asks before sending.
+  The analyze mutation uses `gcTime: 0` and is `reset()` when settled, so no resume text stays
+  in the cache; results live in page state only. `errorMessage` shows the server's message for
+  `AI_*` codes, which are written for users.
 
 ## Workflow
 

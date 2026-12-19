@@ -29,5 +29,6 @@ export function createAiRouter(service: AiService): Router {
   const router = Router();
   router.use(requireAuth);
   router.get("/status", controller.status);
+  router.post("/analyze-job", controller.analyzeJob);
   return router;
 }

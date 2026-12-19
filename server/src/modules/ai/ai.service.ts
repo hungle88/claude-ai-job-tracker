@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import type { AiFeature } from "../../generated/prisma/enums.js";
 import { AppError } from "../../lib/errors.js";
@@ -43,6 +44,14 @@ export interface AiRunResult {
   /** The AiRequest row that records this request and its usage. */
   requestId: string;
   text: string;
+  model: string;
+  usage: AiUsage;
+}
+
+export interface AiStructuredResult<T> {
+  requestId: string;
+  /** The reply, parsed as JSON and validated against the schema. */
+  data: T;
   model: string;
   usage: AiUsage;
 }
@@ -101,7 +110,35 @@ function toAppError(error: AiProviderError): AppError {
 
 export interface AiService {
   status(userId: string): Promise<AiStatus>;
+  /** A free-text reply. */
   run(request: AiRunRequest): Promise<AiRunResult>;
+  /** A JSON reply in the schema's shape, validated before it is returned. */
+  runStructured<S extends z.ZodType>(
+    request: AiRunRequest,
+    schema: S,
+  ): Promise<AiStructuredResult<z.output<S>>>;
+}
+
+/** The reply as JSON, validated; undefined if it isn't valid. Logs issue paths, never content. */
+function parseReply<S extends z.ZodType>(
+  text: string,
+  schema: S,
+  log: typeof logger,
+): z.output<S> | undefined {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    log.error("AI reply was not valid JSON");
+    return undefined;
+  }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => ({ path: issue.path, code: issue.code }));
+    log.error({ issues }, "AI reply did not match the schema");
+    return undefined;
+  }
+  return parsed.data;
 }
 
 /**
@@ -167,6 +204,98 @@ export function createAiService(options: {
     });
   }
 
+  /**
+   * The shared request path. `accept` turns the reply text into the result, or returns undefined
+   * if the reply is unusable.
+   */
+  async function execute<T>(
+    request: AiRunRequest,
+    outputSchema: z.ZodType | undefined,
+    accept: (text: string, log: typeof logger) => T | undefined,
+  ): Promise<{ requestId: string; value: T; model: string; usage: AiUsage }> {
+    if (!provider) throw unavailable();
+
+    for (const input of request.inputs) {
+      if (!TAG.test(input.tag)) throw new Error(`Invalid AI input tag: ${input.tag}`);
+    }
+    const total = request.inputs.reduce((sum, input) => sum + input.text.length, 0);
+    if (total > config.maxInputChars) {
+      throw inputTooLong(request.inputs, total, config.maxInputChars);
+    }
+    const maxOutputTokens = Math.min(
+      request.maxOutputTokens ?? config.maxOutputTokens,
+      config.maxOutputTokens,
+    );
+
+    if (running.has(request.userId)) {
+      throw new AppError(
+        429,
+        "AI_BUSY",
+        "You already have an AI request running. Wait for it to finish.",
+      );
+    }
+    running.add(request.userId);
+    try {
+      const record = await reserve(request, provider.model);
+      const log = logger.child({ aiRequestId: record.id, feature: request.feature });
+
+      let result;
+      try {
+        result = await provider.generate({
+          system: `${request.system}\n\n${UNTRUSTED_INPUT_RULE}`,
+          input: request.inputs
+            .map((input) => `<${input.tag}>\n${input.text}\n</${input.tag}>`)
+            .join("\n\n"),
+          maxOutputTokens,
+          outputSchema,
+          signal: request.signal,
+        });
+      } catch (error) {
+        if (request.signal?.aborted) {
+          // The client went away; nobody is waiting for an answer.
+          await finish(record.id, "FAILED", { errorCode: "AI_CANCELLED" });
+          throw new AppError(499, "AI_CANCELLED", "The AI request was cancelled.");
+        }
+        const appError = error instanceof AiProviderError ? toAppError(error) : undefined;
+        await finish(record.id, "FAILED", { errorCode: appError?.code ?? "INTERNAL_ERROR" });
+        if (error instanceof AiProviderError) {
+          const entry = { kind: error.kind, ...error.details };
+          // Our own fault (key, billing, model, request shape): someone must act.
+          if (error.kind === "misconfigured" || error.kind === "bad_request") {
+            log.error(entry, "AI request failed");
+          } else {
+            log.warn(entry, "AI request failed");
+          }
+        }
+        throw appError ?? error;
+      }
+
+      const { model, usage } = result;
+      if (result.outcome === "refused") {
+        await finish(record.id, "REFUSED", { model, usage, errorCode: "AI_REFUSED" });
+        throw new AppError(422, "AI_REFUSED", "The AI declined this request.");
+      }
+      if (result.outcome === "incomplete") {
+        await finish(record.id, "FAILED", { model, usage, errorCode: "AI_INCOMPLETE" });
+        log.warn({ usage, maxOutputTokens }, "AI response was cut off");
+        throw new AppError(502, "AI_INCOMPLETE", "The AI response was incomplete. Try again.");
+      }
+      const value = accept(result.text, log);
+      if (value === undefined) {
+        await finish(record.id, "FAILED", { model, usage, errorCode: "AI_INVALID_OUTPUT" });
+        throw new AppError(
+          502,
+          "AI_INVALID_OUTPUT",
+          "The AI returned an unusable answer. Try again.",
+        );
+      }
+      await finish(record.id, "SUCCEEDED", { model, usage });
+      return { requestId: record.id, value, model, usage };
+    } finally {
+      running.delete(request.userId);
+    }
+  }
+
   return {
     async status(userId) {
       const since = new Date(now().getTime() - WINDOW_MS);
@@ -181,73 +310,17 @@ export function createAiService(options: {
       };
     },
 
-    async run(request) {
-      if (!provider) throw unavailable();
+    run(request) {
+      return execute(request, undefined, (text) => text).then(({ value, ...rest }) => ({
+        ...rest,
+        text: value,
+      }));
+    },
 
-      for (const input of request.inputs) {
-        if (!TAG.test(input.tag)) throw new Error(`Invalid AI input tag: ${input.tag}`);
-      }
-      const total = request.inputs.reduce((sum, input) => sum + input.text.length, 0);
-      if (total > config.maxInputChars) {
-        throw inputTooLong(request.inputs, total, config.maxInputChars);
-      }
-      const maxOutputTokens = Math.min(
-        request.maxOutputTokens ?? config.maxOutputTokens,
-        config.maxOutputTokens,
+    runStructured(request, schema) {
+      return execute(request, schema, (text, log) => parseReply(text, schema, log)).then(
+        ({ value, ...rest }) => ({ ...rest, data: value }),
       );
-
-      if (running.has(request.userId)) {
-        throw new AppError(
-          429,
-          "AI_BUSY",
-          "You already have an AI request running. Wait for it to finish.",
-        );
-      }
-      running.add(request.userId);
-      try {
-        const record = await reserve(request, provider.model);
-        const log = logger.child({ aiRequestId: record.id, feature: request.feature });
-
-        let result;
-        try {
-          result = await provider.generate({
-            system: `${request.system}\n\n${UNTRUSTED_INPUT_RULE}`,
-            input: request.inputs
-              .map((input) => `<${input.tag}>\n${input.text}\n</${input.tag}>`)
-              .join("\n\n"),
-            maxOutputTokens,
-            signal: request.signal,
-          });
-        } catch (error) {
-          const appError = error instanceof AiProviderError ? toAppError(error) : undefined;
-          await finish(record.id, "FAILED", { errorCode: appError?.code ?? "INTERNAL_ERROR" });
-          if (error instanceof AiProviderError) {
-            const entry = { kind: error.kind, ...error.details };
-            // Our own fault (key, billing, model, request shape): someone must act.
-            if (error.kind === "misconfigured" || error.kind === "bad_request") {
-              log.error(entry, "AI request failed");
-            } else {
-              log.warn(entry, "AI request failed");
-            }
-          }
-          throw appError ?? error;
-        }
-
-        const { model, usage } = result;
-        if (result.outcome === "refused") {
-          await finish(record.id, "REFUSED", { model, usage, errorCode: "AI_REFUSED" });
-          throw new AppError(422, "AI_REFUSED", "The AI declined this request.");
-        }
-        if (result.outcome === "incomplete") {
-          await finish(record.id, "FAILED", { model, usage, errorCode: "AI_INCOMPLETE" });
-          log.warn({ usage, maxOutputTokens }, "AI response was cut off");
-          throw new AppError(502, "AI_INCOMPLETE", "The AI response was incomplete. Try again.");
-        }
-        await finish(record.id, "SUCCEEDED", { model, usage });
-        return { requestId: record.id, text: result.text, model, usage };
-      } finally {
-        running.delete(request.userId);
-      }
     },
   };
 }

@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { AiProviderError } from "../src/modules/ai/ai.provider.js";
 import {
   AI_EFFORT,
@@ -68,9 +69,44 @@ describe("Anthropic provider request", () => {
         betas: [FALLBACK_BETA],
         fallbacks: "default",
       },
-      { signal: controller.signal, timeout: 30_000 },
+      { signal: expect.any(AbortSignal) as unknown, timeout: 30_000 },
     );
     expect(FALLBACK_BETA).toBe("server-side-fallback-2026-07-01");
+
+    // The signal sent combines the caller's with the overall deadline.
+    const sent = create.mock.calls[0]?.[1].signal;
+    expect(sent?.aborted).toBe(false);
+    controller.abort();
+    expect(sent?.aborted).toBe(true);
+  });
+
+  it("asks for JSON in the given shape when a schema is passed", async () => {
+    const { messages, create } = fakeMessages(() => Promise.resolve(message()));
+    const provider = createAnthropicProvider({
+      apiKey: "k",
+      model: "m",
+      timeoutMs: 1000,
+      messages,
+    });
+    const schema = z.object({ name: z.string().max(10), tags: z.array(z.string()) });
+
+    await provider.generate({ ...request, outputSchema: schema });
+
+    expect(create.mock.calls[0]?.[0].output_config).toEqual({
+      effort: AI_EFFORT,
+      format: {
+        type: "json_schema",
+        schema: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "{maxLength: 10}" },
+            tags: { type: "array", items: { type: "string" } },
+          },
+          required: ["name", "tags"],
+          additionalProperties: false,
+        },
+      },
+    });
   });
 
   it("returns the text, the model that answered and the token usage", async () => {
@@ -209,6 +245,47 @@ describe("Anthropic provider errors", () => {
     });
     const error = (await provider.generate(request).catch((e: unknown) => e)) as AiProviderError;
     expect(error.details).toEqual({ status: 529, type: "overloaded_error", requestId: "req_123" });
+  });
+
+  /** A call that only ends when its signal aborts, as the SDK does. */
+  function hangingMessages() {
+    return fakeMessages(() =>
+      Promise.reject(new Error("unused")),
+    ).messages.create.mockImplementation(
+      (_params, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            reject(new Anthropic.APIUserAbortError());
+          });
+        }),
+    );
+  }
+
+  it("gives up at the overall deadline, retries included, and reports a timeout", async () => {
+    const create = hangingMessages();
+    const provider = createAnthropicProvider({
+      apiKey: "k",
+      model: "m",
+      timeoutMs: 50,
+      messages: { create },
+    });
+    const error: unknown = await provider.generate(request).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AiProviderError);
+    expect((error as AiProviderError).kind).toBe("timeout");
+  });
+
+  it("reports a caller's cancellation as a cancellation, not a timeout", async () => {
+    const create = hangingMessages();
+    const provider = createAnthropicProvider({
+      apiKey: "k",
+      model: "m",
+      timeoutMs: 60_000,
+      messages: { create },
+    });
+    const controller = new AbortController();
+    const pending = provider.generate({ ...request, signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toBeInstanceOf(Anthropic.APIUserAbortError);
   });
 
   it("passes a caller's cancellation through unchanged", async () => {

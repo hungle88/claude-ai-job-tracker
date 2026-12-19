@@ -15,6 +15,8 @@ export type ErrorCode =
   | "AI_TIMEOUT"
   | "AI_ERROR"
   | "AI_QUOTA_EXCEEDED"
+  | "AI_INVALID_OUTPUT"
+  | "AI_CANCELLED"
   | "AI_BUSY"
   | "AI_REFUSED"
   | "AI_INCOMPLETE";

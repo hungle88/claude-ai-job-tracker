@@ -40,8 +40,8 @@ describe("AI configuration", () => {
     expect(parseEnv(base)).toMatchObject({
       ANTHROPIC_API_KEY: null,
       ANTHROPIC_MODEL: "claude-opus-5-5",
-      AI_MAX_OUTPUT_TOKENS: 4096,
-      AI_TIMEOUT_MS: 60_000,
+      AI_MAX_OUTPUT_TOKENS: 8000,
+      AI_TIMEOUT_MS: 120_000,
       AI_DAILY_REQUEST_LIMIT: 20,
       AI_MAX_INPUT_CHARS: 50_000,
     });
@@ -56,7 +56,7 @@ describe("AI configuration", () => {
     });
     expect(env.ANTHROPIC_API_KEY).toBeNull();
     expect(env.ANTHROPIC_MODEL).toBe("claude-opus-5-5");
-    expect(env.AI_TIMEOUT_MS).toBe(60_000);
+    expect(env.AI_TIMEOUT_MS).toBe(120_000);
   });
 
   it("reads a key and settings", () => {
@@ -77,8 +77,9 @@ describe("AI configuration", () => {
     ["ANTHROPIC_MODEL", "gpt-4"],
     ["ANTHROPIC_MODEL", "claude opus"],
     ["AI_MAX_OUTPUT_TOKENS", "100"],
-    ["AI_MAX_OUTPUT_TOKENS", "64000"],
+    ["AI_MAX_OUTPUT_TOKENS", "20001"],
     ["AI_TIMEOUT_MS", "1000"],
+    ["AI_TIMEOUT_MS", "120001"],
     ["AI_DAILY_REQUEST_LIMIT", "0"],
     ["AI_MAX_INPUT_CHARS", "abc"],
   ])("rejects %s=%s", (key, value) => {
