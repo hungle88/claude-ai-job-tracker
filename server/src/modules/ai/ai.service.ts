@@ -67,15 +67,41 @@ export interface AiStatus {
 
 const TAG = /^[a-z][a-z_]{0,30}$/;
 
+/**
+ * Wraps each input in its tag. Inside the text, anything that looks like one of the request's tags
+ * (`<resume>`, `</ RESUME>`, ...) has its `<` escaped, so user text can never close its block
+ * early and put words outside the data.
+ */
+export function delimitInputs(inputs: AiInput[]): string {
+  const tags = inputs.map((input) => input.tag).join("|");
+  const tagLike = new RegExp(`<(?=\\s*/?\\s*(?:${tags})(?![a-z_]))`, "gi");
+  return inputs
+    .map((input) => `<${input.tag}>\n${input.text.replace(tagLike, "&lt;")}\n</${input.tag}>`)
+    .join("\n\n");
+}
+
 const unavailable = () =>
   new AppError(503, "AI_UNAVAILABLE", "AI features aren't available right now.");
 
-/** A request that reached the model: it may have been billed, so it counts toward the limit. */
-function countedSince(userId: string, since: Date): Prisma.AiRequestWhereInput {
+/**
+ * Longer than any AI request can run (AI_TIMEOUT_MS is at most 2 minutes). A PENDING row older
+ * than this was interrupted (a restart or crash) and never finished.
+ */
+export const STALE_PENDING_MS = 10 * 60 * 1000;
+
+/**
+ * Requests that count toward the limit in the 24 hours before `now`: those that reached the model
+ * (it may have billed them) and those still running. Interrupted ones don't count.
+ */
+function countedAt(userId: string, now: Date): Prisma.AiRequestWhereInput {
   return {
     userId,
-    createdAt: { gte: since },
-    OR: [{ status: { not: "FAILED" } }, { inputTokens: { not: null } }],
+    createdAt: { gte: new Date(now.getTime() - WINDOW_MS) },
+    OR: [
+      { status: { in: ["SUCCEEDED", "REFUSED"] } },
+      { status: "PENDING", createdAt: { gte: new Date(now.getTime() - STALE_PENDING_MS) } },
+      { inputTokens: { not: null } },
+    ],
   };
 }
 
@@ -155,9 +181,9 @@ export function createAiService(options: {
   // Per process: stops double clicks and parallel tabs from running several requests at once.
   const running = new Set<string>();
 
-  async function oldestCounted(userId: string, since: Date): Promise<Date | null> {
+  async function oldestCounted(userId: string, at: Date): Promise<Date | null> {
     const oldest = await prisma.aiRequest.findFirst({
-      where: countedSince(userId, since),
+      where: countedAt(userId, at),
       orderBy: { createdAt: "asc" },
       select: { createdAt: true },
     });
@@ -171,11 +197,10 @@ export function createAiService(options: {
       data: { userId: request.userId, feature: request.feature, model, createdAt },
       select: { id: true },
     });
-    const since = new Date(createdAt.getTime() - WINDOW_MS);
-    const used = await prisma.aiRequest.count({ where: countedSince(request.userId, since) });
+    const used = await prisma.aiRequest.count({ where: countedAt(request.userId, createdAt) });
     if (used > config.dailyRequestLimit) {
       await prisma.aiRequest.delete({ where: { id: record.id } });
-      const resetsAt = await oldestCounted(request.userId, since);
+      const resetsAt = await oldestCounted(request.userId, createdAt);
       throw new AppError(
         429,
         "AI_QUOTA_EXCEEDED",
@@ -243,9 +268,7 @@ export function createAiService(options: {
       try {
         result = await provider.generate({
           system: `${request.system}\n\n${UNTRUSTED_INPUT_RULE}`,
-          input: request.inputs
-            .map((input) => `<${input.tag}>\n${input.text}\n</${input.tag}>`)
-            .join("\n\n"),
+          input: delimitInputs(request.inputs),
           maxOutputTokens,
           outputSchema,
           signal: request.signal,
@@ -298,15 +321,15 @@ export function createAiService(options: {
 
   return {
     async status(userId) {
-      const since = new Date(now().getTime() - WINDOW_MS);
-      const used = await prisma.aiRequest.count({ where: countedSince(userId, since) });
+      const at = now();
+      const used = await prisma.aiRequest.count({ where: countedAt(userId, at) });
       const atLimit = used >= config.dailyRequestLimit;
       return {
         available: provider !== null,
         limit: config.dailyRequestLimit,
         used,
         remaining: Math.max(0, config.dailyRequestLimit - used),
-        resetsAt: atLimit ? await oldestCounted(userId, since) : null,
+        resetsAt: atLimit ? await oldestCounted(userId, at) : null,
       };
     },
 

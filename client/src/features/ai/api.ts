@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { apiRequest } from "../../api/http";
@@ -57,10 +58,14 @@ export const aiStatusQuery = queryOptions({
   queryFn: ({ signal }) => apiRequest("/ai/status", { schema: aiStatusSchema, signal }),
 });
 
-export async function analyzeJob(input: AnalyzeJobInput): Promise<JobAnalysis> {
+export async function analyzeJob(
+  input: AnalyzeJobInput,
+  signal?: AbortSignal,
+): Promise<JobAnalysis> {
   const { analysis } = await apiRequest("/ai/analyze-job", {
     method: "POST",
     body: input,
+    signal,
     schema: z.object({ analysis: jobAnalysisSchema }),
     timeoutMs: AI_REQUEST_TIMEOUT_MS,
   });
@@ -68,35 +73,63 @@ export async function analyzeJob(input: AnalyzeJobInput): Promise<JobAnalysis> {
 }
 
 /**
+ * A signal for each new request, aborted when the component unmounts: leaving the page stops the
+ * AI request (the server cancels the model call) instead of leaving it running unseen.
+ */
+function useAbortOnUnmount(): () => AbortSignal {
+  const current = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      current.current?.abort();
+    },
+    [],
+  );
+  return () => {
+    current.current = new AbortController();
+    return current.current.signal;
+  };
+}
+
+/**
  * Sends the documents for analysis. The request holds the resume text, so the cache forgets it
- * at once; callers keep the result themselves and reset() the mutation when it settles.
+ * at once; callers keep the result themselves and reset() the mutation when it settles. Leaving
+ * the page cancels the request.
  */
 export function useAnalyzeJob() {
   const queryClient = useQueryClient();
+  const nextSignal = useAbortOnUnmount();
   return useMutation({
     mutationKey: [...aiKeys.all, "analyze-job"],
-    mutationFn: analyzeJob,
+    mutationFn: (input: AnalyzeJobInput) => analyzeJob(input, nextSignal()),
     gcTime: 0,
     onSettled: () => queryClient.invalidateQueries({ queryKey: aiKeys.status }),
   });
 }
 
-export async function generateCoverLetter(input: CoverLetterInput): Promise<CoverLetter> {
+export async function generateCoverLetter(
+  input: CoverLetterInput,
+  signal?: AbortSignal,
+): Promise<CoverLetter> {
   const { coverLetter } = await apiRequest("/ai/cover-letter", {
     method: "POST",
     body: input,
+    signal,
     schema: z.object({ coverLetter: coverLetterSchema }),
     timeoutMs: AI_REQUEST_TIMEOUT_MS,
   });
   return coverLetter;
 }
 
-/** Like useAnalyzeJob: the cache forgets the request (and the resume in it) at once. */
+/**
+ * Like useAnalyzeJob: the cache forgets the request (and the resume in it) at once, and leaving
+ * the page cancels it.
+ */
 export function useGenerateCoverLetter() {
   const queryClient = useQueryClient();
+  const nextSignal = useAbortOnUnmount();
   return useMutation({
     mutationKey: [...aiKeys.all, "cover-letter"],
-    mutationFn: generateCoverLetter,
+    mutationFn: (input: CoverLetterInput) => generateCoverLetter(input, nextSignal()),
     gcTime: 0,
     onSettled: () => queryClient.invalidateQueries({ queryKey: aiKeys.status }),
   });

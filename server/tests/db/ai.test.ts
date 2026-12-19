@@ -6,6 +6,7 @@ import { AiProviderError } from "../../src/modules/ai/ai.provider.js";
 import type { AiGenerateRequest, AiResult } from "../../src/modules/ai/ai.provider.js";
 import {
   createAiService,
+  STALE_PENDING_MS,
   UNTRUSTED_INPUT_RULE,
   WINDOW_MS,
 } from "../../src/modules/ai/ai.service.js";
@@ -158,6 +159,24 @@ describe("the daily limit", () => {
     reply = () => ({ outcome: "refused", text: "", model: "claude-test", usage });
     await expect(runFor(ai, user.id)).rejects.toMatchObject({ status: 422, code: "AI_REFUSED" });
     expect((await ai.status(user.id)).used).toBe(2);
+  });
+
+  it("counts a running request, but not one interrupted by a restart", async () => {
+    const user = await createUser();
+    const pending = (ageMs: number) => ({
+      userId: user.id,
+      feature: "COVER_LETTER" as const,
+      model: "m",
+      createdAt: new Date(NOW.getTime() - ageMs),
+    });
+    await prisma.aiRequest.createMany({
+      data: [pending(60_000), pending(STALE_PENDING_MS + 1000), pending(STALE_PENDING_MS + 60_000)],
+    });
+    const { ai } = service();
+    expect((await ai.status(user.id)).used).toBe(1); // only the one-minute-old request
+    await runFor(ai, user.id);
+    await runFor(ai, user.id); // 1 running + 2 = the limit of 3
+    await expect(runFor(ai, user.id)).rejects.toMatchObject({ code: "AI_QUOTA_EXCEEDED" });
   });
 
   it("is per user", async () => {

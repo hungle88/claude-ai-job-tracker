@@ -232,6 +232,25 @@ describe("resume analysis page", () => {
     );
   });
 
+  it("cancels the request when the user leaves the page", async () => {
+    const { user, calls } = setup({
+      "POST /api/ai/analyze-job": () => new Promise<Response>(() => undefined), // never answers
+    });
+    await fillIn(user);
+    await user.click(screen.getByRole("button", { name: "Analyze" }));
+    const request = await waitFor(() => {
+      const call = calls.find((c) => c.path === "/api/ai/analyze-job");
+      if (!call?.signal) throw new Error("not sent yet");
+      return call.signal;
+    });
+    expect(request.aborted).toBe(false);
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    await user.click(within(nav).getByRole("link", { name: "Dashboard" }));
+    await screen.findByRole("heading", { level: 1, name: "Dashboard" });
+    expect(request.aborted).toBe(true);
+  });
+
   it("explains when AI is turned off, with no form", async () => {
     setup({ "GET /api/ai/status": status({ available: false }) });
     expect(await screen.findByText("AI analysis is turned off")).toBeVisible();

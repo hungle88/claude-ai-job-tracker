@@ -235,8 +235,9 @@ Server only: `npm run test:db` (database tests against `careertrack_test`), `npm
   signal that aborts when the client disconnects (`AI_CANCELLED`, 499). It checks availability and input size (400 naming the sizes; never truncates), allows one
   request at a time per user (429 `AI_BUSY`), reserves the daily limit (insert a PENDING
   `AiRequest`, then count; 429 `AI_QUOTA_EXCEEDED` with `resetsAt`), calls the provider, and
-  records outcome and tokens. The limit counts requests that reached the model (not FAILED, or
-  with tokens) in a rolling 24 hours. Outcomes: refusal → 422 `AI_REFUSED`; cut off → 502
+  records outcome and tokens. The limit counts, in a rolling 24 hours, requests that reached the model
+  (SUCCEEDED, REFUSED, or with tokens) and PENDING ones younger than `STALE_PENDING_MS` (10
+  minutes; older ones were interrupted by a restart and never finished). Outcomes: refusal → 422 `AI_REFUSED`; cut off → 502
   `AI_INCOMPLETE`; timeout → 504 `AI_TIMEOUT`; busy or down → 503 `AI_UNAVAILABLE`; our key,
   billing, model or request → 502 `AI_ERROR` (logged as an error). Provider text never reaches
   clients; logs carry only status, error type and Anthropic request id.
@@ -246,7 +247,9 @@ Server only: `npm run test:db` (database tests against `careertrack_test`), `npm
 - The SDK client is created only with an explicit key, so it never falls back to
   `ANTHROPIC_AUTH_TOKEN` or a developer's `ant auth login` profile.
 - Resume and job-description text is untrusted data. It goes only in the user message, each part in
-  its own tag (`AiInput.tag`), and `UNTRUSTED_INPUT_RULE` is appended to every system prompt.
+  its own tag (`AiInput.tag`) via `delimitInputs`, which escapes anything in the text that looks
+  like one of the request's tags so it can't close its block early. `UNTRUSTED_INPUT_RULE` is
+  appended to every system prompt.
 - **Job analysis** (`POST /api/ai/analyze-job`, `jobAnalysis.*`): `{ resumeText, jobDescription }`
   (each 50–50,000 characters) → `{ analysis }` with summary, matchingSkills and strengths (each
   with a word-for-word `evidence` quote), missingSkills (`missing` | `unverified`),
@@ -264,8 +267,8 @@ jobTitle, jobDescription }` (names 1–200 characters; each field is its own tag
   form; `AiUsageLine` shows the shared limit) and shows `AiPrivacyNotice` before anything is
   sent. Forms submit through `useAiSubmit`: double-submit guard, pending and error state, and
   (via `findSensitive`: emails, phone numbers, ID-like numbers, dates of birth) a
-  `ConfirmDialog` before sending personal information. AI mutations use `gcTime: 0` and are
-  `reset()` when settled, so no resume text stays in the cache; results live in page state only.
+  `ConfirmDialog` before sending personal information. AI mutations use `gcTime: 0`, are aborted
+  when their page unmounts (`useAbortOnUnmount`), and are `reset()` when settled, so no resume text stays in the cache; results live in page state only.
   The cover letter is an editable `Textarea` with a Copy button (`navigator.clipboard`, with a
   failure message), and generating again asks first if the letter was edited. `errorMessage` shows the server's message for
   `AI_*` codes, which are written for users.
