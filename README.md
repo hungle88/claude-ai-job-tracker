@@ -10,6 +10,19 @@ The repository has two independent projects:
 | `client/` | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, React Hook Form, Zod |
 | `server/` | Express 5, TypeScript, PostgreSQL, Prisma 7 (and the Anthropic SDK, later)                |
 
+## Screenshots
+
+Captured from a local instance with fictional demo data (`npm run db:seed`) and no AI provider
+configured. All screenshots are in [docs/screenshots](docs/screenshots).
+
+| Dashboard                                                       | Applications                                                  |
+| --------------------------------------------------------------- | ------------------------------------------------------------- |
+| ![Dashboard](docs/screenshots/03-dashboard.png)                 | ![Applications list](docs/screenshots/04-applications.png)    |
+| **Search, filters and sorting**                                 | **Application details**                                       |
+| ![Filtered list](docs/screenshots/05-applications-filtered.png) | ![Details](docs/screenshots/06-application-details.png)       |
+| **Edit form**                                                   | **Mobile**                                                    |
+| ![Edit form](docs/screenshots/07-application-edit.png)          | ![Mobile dashboard](docs/screenshots/11-mobile-dashboard.png) |
+
 ## Prerequisites
 
 - Node.js 24 (`nvm use` reads `.nvmrc`)
