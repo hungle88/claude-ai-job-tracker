@@ -1,4 +1,5 @@
 import type { AiService } from "./ai.service.js";
+import { isQuotedFrom } from "./evidence.js";
 import { jobAnalysisSchema } from "./jobAnalysis.schemas.js";
 import type { AnalyzeJobInput, JobAnalysis } from "./jobAnalysis.schemas.js";
 
@@ -16,32 +17,6 @@ Judge only from what the resume says. The candidate's qualifications are exactly
 - Recommendations help the candidate present real experience better or close real gaps (learning, projects, certifications). Never suggest adding skills or experience to the resume that it doesn't already show.
 - Write plainly, in the second person ("your resume"), in the language of the job description.
 - Fill every field. Use empty lists where there is nothing to report.`;
-
-/** Lowercase, one space for any whitespace, plain quotes and hyphens: for comparing quotes. */
-function normalize(text: string): string {
-  return text
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[‐-―−]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/**
- * True if the quote appears in the resume. A quote may skip text with an ellipsis; each part must
- * then appear. Surrounding quotation marks are ignored.
- */
-export function isQuotedFrom(resume: string, quote: string): boolean {
-  const source = normalize(resume);
-  const parts = normalize(quote)
-    .replace(/^["']+|["']+$/g, "")
-    .split(/\s*(?:\.\.\.|…)\s*/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  return parts.length > 0 && parts.every((part) => source.includes(part));
-}
 
 export const UNVERIFIED_EVIDENCE_NOTE =
   "The AI listed this as a match, but its quote isn't in your resume, so it isn't counted.";

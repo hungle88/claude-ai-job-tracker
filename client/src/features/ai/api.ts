@@ -28,6 +28,20 @@ export const jobAnalysisSchema = z.object({
 
 export type JobAnalysis = z.infer<typeof jobAnalysisSchema>;
 
+export const coverLetterSchema = z.object({
+  letter: z.string(),
+  unverifiedClaims: z.array(z.string()),
+});
+
+export type CoverLetter = z.infer<typeof coverLetterSchema>;
+
+export interface CoverLetterInput {
+  resumeText: string;
+  companyName: string;
+  jobTitle: string;
+  jobDescription: string;
+}
+
 export interface AnalyzeJobInput {
   resumeText: string;
   jobDescription: string;
@@ -62,6 +76,27 @@ export function useAnalyzeJob() {
   return useMutation({
     mutationKey: [...aiKeys.all, "analyze-job"],
     mutationFn: analyzeJob,
+    gcTime: 0,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: aiKeys.status }),
+  });
+}
+
+export async function generateCoverLetter(input: CoverLetterInput): Promise<CoverLetter> {
+  const { coverLetter } = await apiRequest("/ai/cover-letter", {
+    method: "POST",
+    body: input,
+    schema: z.object({ coverLetter: coverLetterSchema }),
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
+  });
+  return coverLetter;
+}
+
+/** Like useAnalyzeJob: the cache forgets the request (and the resume in it) at once. */
+export function useGenerateCoverLetter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [...aiKeys.all, "cover-letter"],
+    mutationFn: generateCoverLetter,
     gcTime: 0,
     onSettled: () => queryClient.invalidateQueries({ queryKey: aiKeys.status }),
   });

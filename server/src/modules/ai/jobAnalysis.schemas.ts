@@ -3,7 +3,7 @@ import { z } from "zod";
 export const MIN_DOCUMENT_CHARS = 50;
 export const MAX_DOCUMENT_CHARS = 50_000;
 
-function documentText(name: string) {
+export function documentText(name: string) {
   return z
     .string()
     .trim()

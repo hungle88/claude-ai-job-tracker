@@ -254,11 +254,20 @@ Server only: `npm run test:db` (database tests against `careertrack_test`), `npm
   checks every quote against the resume (case, whitespace, quote marks and `…` ignored): an
   unproven match becomes unverified, an unproven strength is dropped. Never trust the model's
   claims about the candidate.
-- Client (`features/ai/`): the page reads `GET /api/ai/status` (off → an honest notice, no form)
-  and always says the text goes to Anthropic. `findSensitive` spots emails, phone numbers,
-  ID-like numbers and dates of birth; if any are found, a `ConfirmDialog` asks before sending.
-  The analyze mutation uses `gcTime: 0` and is `reset()` when settled, so no resume text stays
-  in the cache; results live in page state only. `errorMessage` shows the server's message for
+- **Cover letter** (`POST /api/ai/cover-letter`, `coverLetter.*`): `{ resumeText, companyName,
+jobTitle, jobDescription }` (names 1–200 characters; each field is its own tagged input) →
+  `{ coverLetter: { letter, unverifiedClaims } }`. Claude returns the letter (300–4,000
+  characters, plain text, no placeholders) plus every claim about the candidate with a quote;
+  claims whose quote isn't in the resume (`isQuotedFrom`, `evidence.ts`) are listed for the user
+  to check. The letter itself is never rewritten.
+- Client (`features/ai/`): each page reads `GET /api/ai/status` (off → an honest notice, no
+  form; `AiUsageLine` shows the shared limit) and shows `AiPrivacyNotice` before anything is
+  sent. Forms submit through `useAiSubmit`: double-submit guard, pending and error state, and
+  (via `findSensitive`: emails, phone numbers, ID-like numbers, dates of birth) a
+  `ConfirmDialog` before sending personal information. AI mutations use `gcTime: 0` and are
+  `reset()` when settled, so no resume text stays in the cache; results live in page state only.
+  The cover letter is an editable `Textarea` with a Copy button (`navigator.clipboard`, with a
+  failure message), and generating again asks first if the letter was edited. `errorMessage` shows the server's message for
   `AI_*` codes, which are written for users.
 
 ## Workflow

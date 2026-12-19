@@ -30,5 +30,6 @@ export function createAiRouter(service: AiService): Router {
   router.use(requireAuth);
   router.get("/status", controller.status);
   router.post("/analyze-job", controller.analyzeJob);
+  router.post("/cover-letter", controller.coverLetter);
   return router;
 }

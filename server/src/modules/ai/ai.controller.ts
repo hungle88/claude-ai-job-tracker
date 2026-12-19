@@ -1,6 +1,8 @@
 import type { Request, Response } from "express";
 import { authUser } from "../../middleware/requireAuth.js";
 import type { AiService } from "./ai.service.js";
+import { coverLetterRequestSchema } from "./coverLetter.schemas.js";
+import { generateCoverLetter } from "./coverLetter.service.js";
 import { analyzeJobSchema } from "./jobAnalysis.schemas.js";
 import { analyzeJob } from "./jobAnalysis.service.js";
 
@@ -23,6 +25,17 @@ export function createAiController(service: AiService) {
       const input = analyzeJobSchema.parse(req.body);
       const analysis = await analyzeJob(service, authUser(res).id, input, clientGone(res));
       res.json({ analysis });
+    },
+
+    coverLetter: async (req: Request, res: Response): Promise<void> => {
+      const input = coverLetterRequestSchema.parse(req.body);
+      const coverLetter = await generateCoverLetter(
+        service,
+        authUser(res).id,
+        input,
+        clientGone(res),
+      );
+      res.json({ coverLetter });
     },
   };
 }

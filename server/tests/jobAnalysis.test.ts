@@ -5,8 +5,8 @@ import {
   jobAnalysisSchema,
   type JobAnalysis,
 } from "../src/modules/ai/jobAnalysis.schemas.js";
+import { isQuotedFrom } from "../src/modules/ai/evidence.js";
 import {
-  isQuotedFrom,
   JOB_ANALYSIS_SYSTEM_PROMPT,
   UNVERIFIED_EVIDENCE_NOTE,
   verifyEvidence,

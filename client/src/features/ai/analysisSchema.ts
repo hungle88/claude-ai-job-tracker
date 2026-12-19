@@ -1,14 +1,15 @@
 import { z } from "zod";
 
-// Mirrors the server's rules for POST /api/ai/analyze-job.
+// Mirrors the server's rules for POST /api/ai/analyze-job and /api/ai/cover-letter.
 export const MIN_DOCUMENT_CHARS = 50;
 export const MAX_DOCUMENT_CHARS = 50_000;
 
-function documentText(name: string) {
+/** A pasted document: `name` heads the length messages, `empty` is shown when it's blank. */
+export function documentText(name: string, empty = `Paste the ${name.toLowerCase()}`) {
   return z
     .string()
     .trim()
-    .min(1, { error: `Paste the ${name.toLowerCase()}` })
+    .min(1, { error: empty })
     .min(MIN_DOCUMENT_CHARS, {
       error: `${name} must be at least ${String(MIN_DOCUMENT_CHARS)} characters`,
     })

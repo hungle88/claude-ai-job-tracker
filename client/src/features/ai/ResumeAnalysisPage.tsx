@@ -4,23 +4,11 @@ import { ErrorAlert } from "../../components/ErrorAlert";
 import { LoadingStatus } from "../../components/LoadingStatus";
 import { Alert } from "../../components/ui/Alert";
 import { usePageTitle } from "../../lib/usePageTitle";
-import { formatTimestamp } from "../applications/format";
+import { AiUsageLine } from "./AiUsageLine";
 import { AnalysisForm } from "./AnalysisForm";
 import { AnalysisResults } from "./AnalysisResults";
 import { aiStatusQuery, useAnalyzeJob } from "./api";
-import type { AiStatus, AnalyzeJobInput, JobAnalysis } from "./api";
-
-function UsageLine({ status }: { status: AiStatus }) {
-  const left = `${String(status.remaining)} of ${String(status.limit)} analyses left in the last 24 hours.`;
-  return (
-    <p className="text-sm text-slate-700">
-      {left}
-      {status.remaining === 0 && status.resetsAt && (
-        <> You can run another after {formatTimestamp(status.resetsAt)}.</>
-      )}
-    </p>
-  );
-}
+import type { AnalyzeJobInput, JobAnalysis } from "./api";
 
 export function ResumeAnalysisPage() {
   usePageTitle("Resume analysis");
@@ -62,7 +50,7 @@ export function ResumeAnalysisPage() {
         </Alert>
       ) : (
         <>
-          <UsageLine status={status.data} />
+          <AiUsageLine status={status.data} />
           <AnalysisForm onSubmit={submit} />
           {analysis && <AnalysisResults analysis={analysis} />}
         </>

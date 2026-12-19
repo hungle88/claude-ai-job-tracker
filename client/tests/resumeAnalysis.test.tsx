@@ -57,7 +57,11 @@ describe("resume analysis page", () => {
     setup();
     expect(await screen.findByRole("heading", { level: 1, name: "Resume analysis" })).toBeVisible();
     expect(document.title).toMatch(/^Resume analysis/);
-    expect(await screen.findByText("17 of 20 analyses left in the last 24 hours.")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "17 of 20 AI requests left in the last 24 hours, shared by resume analysis and cover letters.",
+      ),
+    ).toBeVisible();
     expect(
       screen.getByText(/your resume and the job description are sent to Anthropic/i),
     ).toBeVisible();
@@ -208,7 +212,11 @@ describe("resume analysis page", () => {
     });
     await fillIn(user);
     await user.click(screen.getByRole("button", { name: "Analyze" }));
-    expect(await screen.findByText("16 of 20 analyses left in the last 24 hours.")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "16 of 20 AI requests left in the last 24 hours, shared by resume analysis and cover letters.",
+      ),
+    ).toBeVisible();
   });
 
   it("says when the limit resets", async () => {
@@ -219,8 +227,8 @@ describe("resume analysis page", () => {
         resetsAt: "2026-12-19T10:00:00.000Z",
       }),
     });
-    expect(await screen.findByText(/0 of 20 analyses left/)).toHaveTextContent(
-      /You can run another after .+\./,
+    expect(await screen.findByText(/0 of 20 AI requests left/)).toHaveTextContent(
+      /You can make another after .+\./,
     );
   });
 
