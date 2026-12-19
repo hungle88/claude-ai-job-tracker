@@ -45,8 +45,8 @@ export function ResumeAnalysisPage() {
         />
       ) : !status.data.available ? (
         <Alert tone="info" title="AI analysis is turned off">
-          This CareerTrack server isn’t connected to an AI provider, so resume analysis isn’t
-          available.
+          This Claude AI Job Tracker server isn’t connected to an AI provider, so resume analysis
+          isn’t available.
         </Alert>
       ) : (
         <>

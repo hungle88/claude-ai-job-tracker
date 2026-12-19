@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { isAuthKey, SESSION_QUERY_KEY } from "./cache";
 
-const CHANNEL_NAME = "careertrack-auth";
+const CHANNEL_NAME = "claude-ai-job-tracker-auth";
 const messageSchema = z.object({ type: z.literal("auth-changed") });
 
 // One channel per QueryClient (one per tab in the app; one per test). A channel never receives

@@ -30,7 +30,7 @@ export interface IssuedSession {
 }
 
 // Verified against when the email is unknown, so both failure paths cost the same time.
-const dummyHashPromise = hash("careertrack-timing-equaliser", ARGON2_OPTIONS);
+const dummyHashPromise = hash("claude-ai-job-tracker-timing-equaliser", ARGON2_OPTIONS);
 
 const INVALID_CREDENTIALS = () => new AppError(401, "UNAUTHORIZED", "Invalid email or password");
 

@@ -80,7 +80,7 @@ export function LoginPage() {
         </Button>
       </form>
       <p className="text-sm text-slate-700">
-        New to CareerTrack?{" "}
+        New to Claude AI Job Tracker?{" "}
         <Link
           to={{ pathname: "/register", search: searchParams.toString() }}
           className={cx(

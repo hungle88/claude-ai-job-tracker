@@ -8,7 +8,7 @@ export function Brand() {
       to="/dashboard"
       className={cx("rounded-md text-lg font-bold tracking-tight text-indigo-700", FOCUS_RING)}
     >
-      CareerTrack AI
+      Claude AI Job Tracker
     </Link>
   );
 }

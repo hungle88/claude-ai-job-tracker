@@ -83,7 +83,7 @@ describe("dashboard", () => {
     expect(card("Interviews")).toEqual(["2", "At the interview stage now"]);
     expect(card("Offers")).toEqual(["1", "Holding an offer now"]);
     expect(card("Rejections")).toEqual(["5", "Marked as rejected"]);
-    expect(document.title).toBe("Dashboard · CareerTrack AI");
+    expect(document.title).toBe("Dashboard · Claude AI Job Tracker");
   });
 
   it("shows the status distribution as a table, which is the chart's text alternative", async () => {

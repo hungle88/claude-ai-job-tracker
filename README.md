@@ -1,4 +1,4 @@
-# CareerTrack AI
+# Claude AI Job Tracker
 
 Track job applications with recruiter details and notes, and use Claude to analyse resumes
 and draft cover letters.

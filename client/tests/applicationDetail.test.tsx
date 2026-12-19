@@ -50,7 +50,7 @@ describe("application details", () => {
       await screen.findByRole("heading", { level: 1, name: "Frontend Engineer" }),
     ).toBeVisible();
     expect(screen.getByText("Acme Robotics")).toBeVisible();
-    expect(document.title).toBe("Frontend Engineer at Acme Robotics · CareerTrack AI");
+    expect(document.title).toBe("Frontend Engineer at Acme Robotics · Claude AI Job Tracker");
 
     expect(term("Status")).toHaveTextContent("Interview");
     expect(term("Location")).toHaveTextContent("Berlin, Germany");
@@ -152,7 +152,7 @@ describe("application details", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Application not found" }),
     ).toBeVisible();
-    expect(document.title).toBe("Application not found · CareerTrack AI");
+    expect(document.title).toBe("Application not found · Claude AI Job Tracker");
     expect(calls.filter((c) => c.path === `/api/jobs/${job.id}`)).toHaveLength(1);
   });
 });

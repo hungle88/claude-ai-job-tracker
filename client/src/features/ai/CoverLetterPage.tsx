@@ -56,8 +56,8 @@ export function CoverLetterPage() {
         />
       ) : !status.data.available ? (
         <Alert tone="info" title="AI writing is turned off">
-          This CareerTrack server isn’t connected to an AI provider, so cover letters can’t be
-          generated.
+          This Claude AI Job Tracker server isn’t connected to an AI provider, so cover letters
+          can’t be generated.
         </Alert>
       ) : (
         <>

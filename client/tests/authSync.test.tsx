@@ -11,7 +11,7 @@ vi.mock("../src/lib/navigation", () => ({ hardNavigate: vi.fn() }));
 
 /** Another tab: a channel on the same name that records what it hears. */
 function otherTab() {
-  const channel = new FakeBroadcastChannel("careertrack-auth");
+  const channel = new FakeBroadcastChannel("claude-ai-job-tracker-auth");
   const heard: unknown[] = [];
   channel.addEventListener("message", (event) => heard.push(event.data));
   return { channel, heard };

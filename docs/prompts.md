@@ -1,6 +1,6 @@
-# Prompts used to build CareerTrack AI
+# Prompts used to build Claude AI Job Tracker
 
-CareerTrack AI was built with Claude Code from the prompts below, in this order. They are copied word for word, including their original wording. 
+Claude AI Job Tracker was built with Claude Code from the prompts below, in this order. They are copied word for word, including their original wording.
 
 ## 1. Engineering guidelines
 

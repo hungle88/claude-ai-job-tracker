@@ -1,4 +1,4 @@
-# CareerTrack AI
+# Claude AI Job Tracker
 
 Production SaaS for tracking job applications: auth, dashboard statistics, application CRUD with
 search/filter/sort/pagination, status management, recruiter contacts and notes, AI resume analysis

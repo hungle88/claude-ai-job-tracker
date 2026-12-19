@@ -26,7 +26,7 @@ describe("signed-in routes", () => {
     expect(screen.getByText(testUser.name)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /account menu/ })).toBeInTheDocument();
     await waitFor(() => {
-      expect(document.title).toBe(`${heading} · CareerTrack AI`);
+      expect(document.title).toBe(`${heading} · Claude AI Job Tracker`);
     });
   });
 

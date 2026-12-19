@@ -60,7 +60,7 @@ describe("applications table", () => {
       "Actions",
     ]);
     expect(screen.getByText("2 applications")).toBeVisible();
-    expect(document.title).toBe("Applications · CareerTrack AI");
+    expect(document.title).toBe("Applications · Claude AI Job Tracker");
   });
 
   it("formats every column", async () => {

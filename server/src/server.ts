@@ -6,7 +6,7 @@ import { checkDatabase } from "./modules/health/health.service.js";
 
 const app = createApp();
 const server = app.listen(env.PORT, () => {
-  logger.info(`CareerTrack API listening on port ${env.PORT}`);
+  logger.info(`Claude AI Job Tracker API listening on port ${env.PORT}`);
 });
 
 // Report database reachability at startup, but keep serving: /api/health/ready reports 503 until

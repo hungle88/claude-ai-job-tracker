@@ -6,7 +6,7 @@ import { z } from "zod";
  */
 export type ClientErrorCode = "NETWORK_ERROR" | "TIMEOUT" | "INVALID_RESPONSE" | "UNKNOWN_ERROR";
 
-/** Error shape returned by the CareerTrack API: { error: { code, message, details? } }. */
+/** Error shape returned by the Claude AI Job Tracker API: { error: { code, message, details? } }. */
 export class ApiError extends Error {
   constructor(
     /** HTTP status, or 0 when no response arrived (network failure or timeout). */
